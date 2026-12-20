@@ -10,17 +10,20 @@
            ========================================================= */
         @property --drop           { syntax: "*"; inherits: false; }
         @property --highlight-self { syntax: "*"; inherits: false; }
-        @property --hl             { syntax: "<number>"; inherits: true; initial-value: 0.22; }
+        @property --hl             { syntax: "<number>"; inherits: false; initial-value: 0.07; }
+        @property --px             { syntax: "<length-percentage>"; inherits: false; initial-value: 50%; }
+        @property --py             { syntax: "<length-percentage>"; inherits: false; initial-value: 0%; }
 
         :root {
             /* 色: HSV 色相200〜215°・明度100%、黒を混ぜず彩度差で落ち着かせる */
             --surface-base: 234 245 255;       /* #EAF5FF サックスホワイト */
             --glass-tint: 136 187 255;         /* #88BBFF サックスブルー */
-            --glass-alpha: 0.40;               /* 枠のガラス 0.3〜0.5 */
-            --glass-alpha-active: 0.50;
-            --glass-alpha-inactive: 0.35;
-            --content-tint: 234 245 255;       /* 本体は彩度を落としつつ透明度を保つ */
-            --content-alpha: 0.45;
+            --glass-alpha-inactive: 0.14;      /* 非操作・奥の面 */
+            --glass-alpha-wide: 0.20;          /* サイドバーなど面積の広い常設枠 */
+            --glass-alpha: 0.34;               /* 標準の枠 */
+            --glass-alpha-active: 0.54;        /* 操作中・前面の層 */
+            --content-tint: 255 255 255;       /* 本体は白く抜き、青く透ける枠と対比させる */
+            --content-alpha: 0.64;
 
             /* 文字・意味色: 4.5:1 以上のコントラストを確保 */
             --text: #0F172A;                   /* 深いネイビー */
@@ -40,15 +43,23 @@
             --mat-ambient: 1.03;
             --mat-specular: 1;
             --mat-reflect: 0.55;
-            --edge: rgb(100 116 139 / 0.25);   /* スモーキーなシルバーグレー縁取り */
-            --highlight: inset 0 1px 0 rgb(255 255 255 / 0.62);
+            --edge: rgb(30 58 100 / 0.44);     /* 面を薄くした分、縁を引き締める */
+            --highlight: inset 0 1px 0 rgb(255 255 255 / 0.78), inset 0 0 0 1px rgb(255 255 255 / 0.22);
+            /* 上端が淡く明るく中ほどで抜ける上下光沢（単色ベタ塗りを避ける） */
+            --glass-sheen: linear-gradient(
+                180deg,
+                rgb(255 255 255 / 0.34) 0%,
+                rgb(255 255 255 / 0.10) 46%,
+                rgb(255 255 255 / 0.00) 50%,
+                rgb(255 255 255 / 0.08) 100%
+            );
             --halo: 0 0 10px rgb(255 255 255 / 0.88), 0 1px 2px rgb(255 255 255 / 0.65);
 
             /* 反射ハイライト帯（画面基準の1枚の光の層） */
             --hl-angle: 115deg;
-            --hl-active: 0.22;
-            --hl-inactive: 0.10;
-            --hl-period: 320px;
+            --hl-active: 0.07;
+            --hl-inactive: 0.035;
+            --hl-period: 960px;
             --hl-shift: 0px;
 
             /* 霜の粒（不透明度0.06以下、ブラーの代替にはしない） */
@@ -66,6 +77,10 @@
             --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         }
 
+        [hidden] {
+            display: none !important;
+        }
+
         * {
             box-sizing: border-box;
             margin: 0;
@@ -77,77 +92,120 @@
         }
 
         body {
+            position: relative;
+            isolation: isolate;
             font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             color: var(--text);
             /* 透けるカラーガラスの背後で穏やかに光る低コントラストなライト背景 */
             background-color: rgb(var(--surface-base));
-            background-image:
-                radial-gradient(640px circle at 12% 18%, rgb(154 205 255 / 0.55), transparent 65%),
-                radial-gradient(520px circle at 22% 82%, rgb(176 218 255 / 0.45), transparent 65%),
-                radial-gradient(760px circle at 78% 28%, rgb(206 232 255 / 0.45), transparent 70%);
-            background-attachment: fixed;
             line-height: 1.5;
             -webkit-font-smoothing: antialiased;
         }
 
+        /* background-attachment: fixed を廃止し、独立した固定レイヤーで再描画を回避 */
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            transform: translateZ(0);
+            background-image:
+                radial-gradient(640px circle at 12% 18%, rgb(154 205 255 / 0.55), transparent 65%),
+                radial-gradient(520px circle at 22% 82%, rgb(176 218 255 / 0.45), transparent 65%),
+                radial-gradient(760px circle at 78% 28%, rgb(206 232 255 / 0.45), transparent 70%);
+        }
+
         /* =========================================================
            ガラス面（枠専用）と本体面（コンテンツ専用）
+           既定: 軽量ガラス（半透明ティント＋光の帯＋縁、ぼかし・霜粒・反射・ぼかし文字影なし）
+           html.glass-full: 従来フルガラス / html.no-glass: 不透明フラット
            ========================================================= */
         .glass {
             background-color: rgb(var(--glass-tint) / var(--glass-alpha));
-            -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(130%) brightness(var(--mat-ambient));
-            backdrop-filter: blur(var(--glass-blur)) saturate(130%) brightness(var(--mat-ambient));
+            background-image: var(--glass-sheen);
             box-shadow:
                 var(--highlight-self, var(--highlight)),
                 0 0 0 1px var(--edge),
                 var(--drop, 0 0 0 0 transparent);
             color: var(--text);
             --hl: var(--hl-active);
-            transition: --hl 0.2s ease, background-color 0.2s ease;
+            transition: background-color 0.2s ease;
         }
 
         .glass.is-lit {
             --hl-stripes: repeating-linear-gradient(
                 var(--hl-angle),
                 transparent calc(var(--hl-shift) + 0px),
-                transparent calc(var(--hl-shift) + 90px),
-                rgb(255 255 255 / calc(var(--hl) * var(--mat-specular))) calc(var(--hl-shift) + 130px),
-                rgb(255 255 255 / calc(var(--hl) * var(--mat-specular))) calc(var(--hl-shift) + 170px),
-                transparent calc(var(--hl-shift) + 210px),
+                transparent calc(var(--hl-shift) + 270px),
+                rgb(255 255 255 / calc(var(--hl) * var(--mat-specular))) calc(var(--hl-shift) + 390px),
+                rgb(255 255 255 / calc(var(--hl) * var(--mat-specular))) calc(var(--hl-shift) + 510px),
+                transparent calc(var(--hl-shift) + 630px),
                 transparent calc(var(--hl-shift) + var(--hl-period))
             );
-            background-image: var(--hl-stripes), var(--frost-grain);
-            background-attachment: fixed, scroll;
+            background-image: var(--hl-stripes), var(--glass-sheen);
+            background-attachment: scroll;
         }
 
-        .glass.is-reflective:hover {
-            background-image:
-                radial-gradient(180px circle at var(--px, 50%) var(--py, 0%), rgb(255 255 255 / calc(0.20 * var(--mat-reflect))), transparent 70%),
-                var(--hl-stripes, none),
-                var(--frost-grain);
-            background-attachment: scroll, fixed, scroll;
+        .glass.is-wide {
+            background-color: rgb(var(--glass-tint) / var(--glass-alpha-wide));
         }
 
+        /* 軽量版: 10pxぼかし二重ハローを廃止し、負荷の軽い1pxエッジハイライトに置換 */
         .on-glass-text {
-            text-shadow: var(--halo);
+            text-shadow: 0 1px 0 rgb(255 255 255 / 0.55);
         }
 
         .content {
             background-color: rgb(var(--content-tint) / var(--content-alpha));
+            color: var(--text);
+        }
+
+        /* フルガラス（従来版・トグルで有効化） */
+        html.glass-full .glass {
+            -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(130%) brightness(var(--mat-ambient));
+            backdrop-filter: blur(var(--glass-blur)) saturate(130%) brightness(var(--mat-ambient));
+        }
+
+        html.glass-full .content {
             -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(130%);
             backdrop-filter: blur(var(--glass-blur)) saturate(130%);
-            color: var(--text);
+        }
+
+        html.glass-full .glass.is-lit {
+            background-image: var(--hl-stripes), var(--frost-grain), var(--glass-sheen);
+            /* 光の帯は画面基準の1枚の層として固定し、光沢だけパネルに残す */
+            background-attachment: fixed, fixed, scroll;
+        }
+
+        html.glass-full .on-glass-text {
+            text-shadow: var(--halo);
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            html.glass-full .glass.is-reflective:hover {
+                background-image:
+                    radial-gradient(180px circle at var(--px, 50%) var(--py, 0%), rgb(255 255 255 / calc(0.20 * var(--mat-reflect))), transparent 70%),
+                    var(--hl-stripes, none),
+                    var(--frost-grain),
+                    var(--glass-sheen);
+                background-attachment: scroll, fixed, fixed, scroll;
+            }
         }
 
         /* 縮退規則: 消すのは透け（ぼかし・透過）だけ。光の帯・ハイライト・縁・等価ティント色は維持 */
         @supports not (backdrop-filter: blur(1px)) {
-            .glass, .content { -webkit-backdrop-filter: none; backdrop-filter: none; }
+            html.glass-full .glass,
+            html.glass-full .content { -webkit-backdrop-filter: none; backdrop-filter: none; }
             .glass   { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha) * 100%), rgb(var(--surface-base))); }
+            .glass.is-wide { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha-wide) * 100%), rgb(var(--surface-base))); }
             .content { background-color: color-mix(in srgb, rgb(var(--content-tint)) calc(var(--content-alpha) * 100%), rgb(var(--surface-base))); }
         }
         @media (prefers-reduced-transparency: reduce) {
-            .glass, .content { -webkit-backdrop-filter: none; backdrop-filter: none; }
+            html.glass-full .glass,
+            html.glass-full .content { -webkit-backdrop-filter: none; backdrop-filter: none; }
             .glass   { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha) * 100%), rgb(var(--surface-base))); }
+            .glass.is-wide { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha-wide) * 100%), rgb(var(--surface-base))); }
             .content { background-color: color-mix(in srgb, rgb(var(--content-tint)) calc(var(--content-alpha) * 100%), rgb(var(--surface-base))); }
         }
         html.no-glass .glass,
@@ -155,8 +213,12 @@
             -webkit-backdrop-filter: none;
             backdrop-filter: none;
         }
+        /* OFFでも消すのは透けだけ。光の帯・光沢・縁・文字グローは維持する */
         html.no-glass .glass {
             background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha) * 100%), rgb(var(--surface-base)));
+        }
+        html.no-glass .glass.is-wide {
+            background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha-wide) * 100%), rgb(var(--surface-base)));
         }
         html.no-glass .content {
             background-color: color-mix(in srgb, rgb(var(--content-tint)) calc(var(--content-alpha) * 100%), rgb(var(--surface-base)));
@@ -210,6 +272,26 @@
                 overflow-y: visible;
                 --drop: 0 4px 16px rgb(var(--sh-rgb) / 0.12);
                 padding: 20px 18px 22px;
+            }
+            aside.sidebar .action-area {
+                margin-inline: -18px;
+                margin-bottom: -22px;
+                padding-inline: 18px;
+            }
+            .sidebar-header .glass-toggle {
+                min-height: 44px;
+                padding: 8px 12px;
+            }
+            .label-row .optimal-badge {
+                min-height: 44px;
+                padding: 8px 10px;
+            }
+            .control-section .check-row {
+                min-height: 44px;
+            }
+            .table-pager .pager-btn {
+                min-height: 44px;
+                min-width: 44px;
             }
             main.workspace {
                 overflow-y: visible;
@@ -268,7 +350,7 @@
             outline: none;
             box-shadow: 0 0 0 2px rgb(14 165 233 / 0.45), 0 0 0 1px var(--accent);
         }
-        .glass-toggle[aria-pressed="false"] {
+        .glass-toggle[data-mode="off"] {
             background: rgb(234 245 255 / 0.45);
             color: var(--text-sub);
         }
@@ -327,8 +409,30 @@
             line-height: 1.4;
         }
 
+        textarea {
+            font-family: var(--font-mono);
+            resize: vertical;
+        }
+
+        .check-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            min-height: 32px;
+        }
+
+        .check-row input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+
         input[type="text"],
         select,
+        textarea,
+        input[type="file"],
         input[type="number"] {
             width: 100%;
             min-height: 44px;
@@ -345,18 +449,42 @@
 
         input[type="text"]:hover,
         select:hover,
+        textarea:hover,
         input[type="number"]:hover {
             background: rgb(255 255 255 / 0.86);
         }
 
         input[type="text"]:focus-visible,
         select:focus-visible,
+        textarea:focus-visible,
         input[type="number"]:focus-visible,
         input[type="text"]:focus,
         select:focus,
+        textarea:focus,
         input[type="number"]:focus {
             background: rgb(255 255 255 / 0.94);
             box-shadow: 0 0 0 2px rgb(14 165 233 / 0.35), 0 0 0 1px var(--accent);
+        }
+
+        input[type="file"] {
+            padding: 6px 8px;
+            font-size: 0.85rem;
+        }
+        input[type="file"]::file-selector-button {
+            min-height: 32px;
+            padding: 0 12px;
+            margin-right: 10px;
+            border: none;
+            border-radius: var(--radius);
+            background: rgb(255 255 255 / 0.85);
+            box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(2 108 179 / 0.28);
+            color: var(--accent-text);
+            font: inherit;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        input[type="file"]::file-selector-button:hover {
+            background: rgb(255 255 255 / 0.97);
         }
 
         input.is-invalid,
@@ -471,9 +599,16 @@
            予測・進捗・アクション（ゼロ・レイアウトシフト固定スロット）
            ========================================================= */
         .action-area {
+            position: sticky;
+            bottom: 0;
+            z-index: 5;
             margin-top: auto;
-            padding-top: 16px;
-            box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45);
+            margin-inline: -24px;
+            margin-bottom: -24px;
+            padding: 16px 24px 20px;
+            background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha-active) * 100%), rgb(var(--surface-base)));
+            background-image: var(--glass-sheen);
+            box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65), 0 -6px 18px rgb(var(--sh-rgb) / 0.10);
             display: flex;
             flex-direction: column;
             gap: 12px;
@@ -533,10 +668,15 @@
         }
 
         .progress-bar-fg {
-            width: 0%;
+            width: 100%;
             height: 100%;
+            transform: scaleX(0);
+            transform-origin: left center;
             background: linear-gradient(90deg, var(--accent) 0%, var(--accent-fill-end) 100%);
-            transition: width 0.15s ease;
+            transition: transform 0.15s ease;
+        }
+        .progress-box.is-active .progress-bar-fg {
+            will-change: transform;
         }
 
         .button-stack {
@@ -604,11 +744,12 @@
                 inset 0 1px 0 rgb(255 255 255 / 0.45),
                 0 0 0 1px rgb(2 84 140 / 0.45),
                 var(--shadow-1);
-            transition: filter 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+            transition: box-shadow 0.15s ease, transform 0.1s ease;
         }
 
         .btn-generate:hover:not(:disabled) {
-            filter: brightness(1.06);
+            /* 明るくすると白文字のコントラストが4.5:1を割るため、濃くして応答する */
+            background: linear-gradient(180deg, var(--accent) 0%, #025E9E 100%);
             box-shadow:
                 inset 0 1px 0 rgb(255 255 255 / 0.55),
                 0 0 0 1px rgb(2 84 140 / 0.55),
@@ -682,7 +823,21 @@
             font-size: 0.88rem;
             font-weight: 600;
             color: var(--accent-text);
-            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .section-title-group {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+
+        .stale-note {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-sub);
         }
 
         .section-block {
@@ -705,6 +860,7 @@
             min-width: 0;
             border-radius: var(--radius);
             background: rgb(255 255 255 / 0.34);
+            contain: layout style;
         }
 
         table {
@@ -816,6 +972,7 @@
             display: flex;
             flex-direction: column;
             gap: 6px;
+            contain: layout style paint;
         }
 
         .console-line {
@@ -889,6 +1046,14 @@
 <body>
 
     <script type="text/plain" id="predictionWorkerCode">
+        // 証明対応名は凍結（改名禁止）: pack_b / unpack_b / revBits / CRC32 /
+        // ByteBitWriter / BitStream / lzss_fast / greedy_huffman_lengths /
+        // huffman_encoding_big / huffman_encoding_num / generate_encoding_int /
+        // encode_len_table / get_huffman_block / write_lzss_to_writer /
+        // emit_stored_chunks / emit_small_group_fast / emit_huge_group /
+        // emit_group_best。Lean証明側の行番号参照がずれた場合は、この関数名を
+        // アンカーとする対応表で吸収すること（Stage1=BitStream, Stage2=CRC32,
+        // Stage3=Huffman, Stage4=Deflate, Stage5=GzipPipeline）。
         const assert = (condition, msg = "Assertion failed") => {
             if (!condition) throw new Error(msg);
         };
@@ -903,10 +1068,20 @@
             return s;
         }
 
-        function revBits(val, len) {
+        const REV8_TABLE = new Uint8Array(256);
+        for (let i = 0; i < 256; i++) {
             let r = 0;
-            for (let i = 0; i < len; i++) r = (r << 1) | ((val >>> i) & 1);
-            return r >>> 0;
+            for (let j = 0; j < 8; j++) if ((i >> j) & 1) r |= (1 << (7 - j));
+            REV8_TABLE[i] = r;
+        }
+        function revBits(val, len) {
+            if (len === 0) return 0;
+            val >>>= 0;
+            const rev32 = ((REV8_TABLE[val & 0xFF] << 24) |
+                (REV8_TABLE[(val >>> 8) & 0xFF] << 16) |
+                (REV8_TABLE[(val >>> 16) & 0xFF] << 8) |
+                REV8_TABLE[(val >>> 24) & 0xFF]) >>> 0;
+            return len === 32 ? rev32 : (rev32 >>> (32 - len));
         }
 
         function pack_b(bit_string) {
@@ -937,15 +1112,13 @@
         }
 
         function pack32LE(n) {
-            const buf = new ArrayBuffer(4);
-            new DataView(buf).setUint32(0, Number(n), true);
-            return new Uint8Array(buf);
+            n = Number(n) >>> 0;
+            return new Uint8Array([n & 0xFF, (n >>> 8) & 0xFF, (n >>> 16) & 0xFF, (n >>> 24) & 0xFF]);
         }
 
         function pack16LE(n) {
-            const buf = new ArrayBuffer(2);
-            new DataView(buf).setUint16(0, Number(n), true);
-            return new Uint8Array(buf);
+            n = Number(n) & 0xFFFF;
+            return new Uint8Array([n & 0xFF, (n >>> 8) & 0xFF]);
         }
 
         // 高速 GF(2)[x] CRC32（原始多項式位数 2^32 - 1 で指数を簡約）
@@ -988,8 +1161,23 @@
             NORM_BYTE_TABLE[i] = c >>> 0;
         }
 
+        const CRC_NORM_CACHE = new WeakMap();
         class CRC32 {
             constructor() { this.crc = 0; this.size = 0n; }
+            // 正規化済みセグメント（normalize_bytes の値）を結合する
+            push_segment_norm(norm, lenBytes) {
+                if (lenBytes === 0) return;
+                this.crc = (crcMul(this.crc, crcPow2(BigInt(lenBytes) * 8n)) ^ norm) >>> 0;
+                this.size += BigInt(lenBytes) * 8n;
+            }
+            push_bytes_cached(bytes) {
+                let norm = CRC_NORM_CACHE.get(bytes);
+                if (norm === undefined) {
+                    norm = this.normalize_bytes(bytes);
+                    CRC_NORM_CACHE.set(bytes, norm);
+                }
+                this.push_segment_norm(norm, bytes.length);
+            }
             normalize_bytes(bytes) {
                 let ret = 0;
                 for (let i = 0; i < bytes.length; i++) {
@@ -1038,9 +1226,7 @@
                 const concatted = pos_rem === 0n ? this.crc : crcMul(this.crc, crcPow2(pos_rem));
                 const ret = (crcMul(concatted, crcPow2(32n)) ^ crcMul(0xFFFFFFFF, crcPow2(size))) >>> 0;
                 const val = (ret ^ 0xFFFFFFFF) >>> 0;
-                let rev = 0;
-                for (let i = 0; i < 32; i++) rev = (rev << 1) | ((val >>> i) & 1);
-                return rev >>> 0;
+                return revBits(val, 32);
             }
         }
 
@@ -1101,10 +1287,19 @@
             constructor(header_bytes = null) {
                 this.tokens = [];
                 this.register = '';
+                this._finalized = false;
+                this._totalCache = null;
+                this._crcCache = null;
                 if (header_bytes && header_bytes.length > 0) this.push_bytes(header_bytes);
+            }
+            _invalidate() {
+                this._finalized = false;
+                this._totalCache = null;
+                this._crcCache = null;
             }
             _append_bytes_to_single(data) {
                 if (data.length === 0) return;
+                this._invalidate();
                 const last = this.tokens[this.tokens.length - 1];
                 if (last && last.times === 1n) {
                     if (!last.chunks) last.chunks = [last.data];
@@ -1117,6 +1312,7 @@
             }
             push(bits) {
                 if (!bits) return;
+                this._invalidate();
                 this.register += bits;
                 if (this.register.length >= 8) {
                     const bytes_count = this.register.length >> 3;
@@ -1140,6 +1336,7 @@
             push_repeat(bits, times) {
                 times = BigInt(times);
                 if (times === 0n || !bits) return;
+                this._invalidate();
                 let lead = '';
                 while (this.register.length !== 0) {
                     const push_bits_len = Math.min(8 - this.register.length, bits.length);
@@ -1167,10 +1364,13 @@
                 }
             }
             finalize_tokens() {
+                if (this._finalized) return this.tokens;
                 const res = [];
                 for (const tok of this.tokens) {
                     let data = tok.data;
+                    let pieces = null;
                     if (!data && tok.chunks) {
+                        pieces = tok.chunks;
                         if (tok.chunks.length === 1) data = tok.chunks[0];
                         else {
                             data = new Uint8Array(tok.totalLen);
@@ -1180,37 +1380,46 @@
                     }
                     if (data && data.length > 0) {
                         if (res.length > 0 && tok.times === 1n && res[res.length - 1].times === 1n) {
-                            const prev = res[res.length - 1].data;
+                            const prevTok = res[res.length - 1];
+                            const prev = prevTok.data;
                             const merged = new Uint8Array(prev.length + data.length);
                             merged.set(prev); merged.set(data, prev.length);
-                            res[res.length - 1].data = merged;
+                            prevTok.data = merged;
+                            // CRC結合用に元の断片の同一性を残す（rope的保持）
+                            prevTok.parts = (prevTok.parts || [prev]).concat(pieces || [data]);
                         } else {
-                            res.push({ data, times: tok.times });
+                            res.push({ data, times: tok.times, parts: pieces || undefined });
                         }
                     }
                 }
                 if (this.register.length > 0) {
                     const tail = pack_b(this.register.padEnd(8, '0'));
                     if (res.length > 0 && res[res.length - 1].times === 1n) {
-                        const prev = res[res.length - 1].data;
+                        const prevTok = res[res.length - 1];
+                        const prev = prevTok.data;
                         const merged = new Uint8Array(prev.length + tail.length);
                         merged.set(prev); merged.set(tail, prev.length);
-                        res[res.length - 1].data = merged;
+                        prevTok.data = merged;
+                        prevTok.parts = (prevTok.parts || [prev]).concat([tail]);
                     } else {
                         res.push({ data: tail, times: 1n });
                     }
                     this.register = '';
                 }
                 this.tokens = res;
+                this._finalized = true;
+                this._totalCache = null;
                 return res;
             }
             total_bytes() {
+                if (this._totalCache !== null && this.register.length === 0) return this._totalCache;
                 let total = 0n;
                 for (const tok of this.tokens) {
                     const len = tok.data ? BigInt(tok.data.length) : BigInt(tok.totalLen);
                     total += len * tok.times;
                 }
                 if (this.register.length > 0) total += BigInt(Math.ceil(this.register.length / 8));
+                else this._totalCache = total;
                 return total;
             }
             to_bytes(maxBytes = 512 * 1024 * 1024) {
@@ -1229,16 +1438,33 @@
                         offset += single.length;
                     }
                 }
+                // 結合済みdataがあるため、元断片への参照は解放する
+                for (const tok of tokens) delete tok.parts;
                 return res;
             }
             get_crc() {
+                if (this._crcCache !== null) return this._crcCache;
                 const tokens = this.finalize_tokens();
                 const crc = new CRC32();
                 for (const tok of tokens) {
-                    if (tok.times === 1n) crc.push_bytes(tok.data);
-                    else crc.push_repeat_bytes(tok.data, tok.times);
+                    if (tok.times === 1n) {
+                        // 大きな断片のCRCがキャッシュ済みのときだけ断片結合を使い、
+                        // それ以外は従来どおり一括で回す（断片化の固定費を避ける）
+                        const useParts = tok.parts && tok.parts.length > 1 &&
+                            tok.parts.some(part => part.length > 1024 && CRC_NORM_CACHE.has(part));
+                        if (useParts) {
+                            for (const part of tok.parts) crc.push_bytes_cached(part);
+                        } else if (tokens.length === 1) {
+                            crc.push_bytes_cached(tok.data);
+                        } else {
+                            crc.push_bytes(tok.data);
+                        }
+                    } else crc.push_repeat_bytes(tok.data, tok.times);
                 }
-                return crc.to_crc32();
+                // CRC計算後は元断片への参照を解放する（data側は保持）
+                for (const tok of tokens) delete tok.parts;
+                this._crcCache = crc.to_crc32();
+                return this._crcCache;
             }
         }
 
@@ -1268,6 +1494,9 @@
         }
 
         const LZ_HEAD = new Int32Array(65536);
+        const LZ_HEAD_GEN = new Int32Array(65536);
+        let LZ_GEN = 0;
+        let LZ_PREV_BUF = new Int32Array(0);
         function lzss_fast(data_bytes) {
             const n = data_bytes.length;
             const out = new Int32Array(n);
@@ -1276,15 +1505,18 @@
                 for (let k = 0; k < n; k++) out[outLen++] = data_bytes[k];
                 return out.subarray(0, outLen);
             }
-            LZ_HEAD.fill(-1);
-            const prev = new Int32Array(n);
+            LZ_GEN++;
+            if (LZ_GEN >= 0x7FFFFFF0) { LZ_HEAD_GEN.fill(0); LZ_GEN = 1; }
+            const gen = LZ_GEN;
+            if (LZ_PREV_BUF.length < n) LZ_PREV_BUF = new Int32Array(n);
+            const prev = LZ_PREV_BUF;
             const maxChain = n > 16384 ? 8 : 32;
             let i = 0;
             while (i < n) {
                 let best_len = 0, best_dist = 0;
                 if (i + 2 < n) {
                     const h = ((data_bytes[i] << 10) ^ (data_bytes[i + 1] << 5) ^ data_bytes[i + 2]) & 0xFFFF;
-                    let pos = LZ_HEAD[h], chain = maxChain;
+                    let pos = (LZ_HEAD_GEN[h] === gen ? LZ_HEAD[h] : -1), chain = maxChain;
                     const max_l = Math.min(258, n - i);
                     while (pos !== -1 && (i - pos) <= 32768 && chain-- > 0) {
                         if (data_bytes[pos] === data_bytes[i] &&
@@ -1302,16 +1534,16 @@
                         }
                         pos = prev[pos];
                     }
-                    prev[i] = LZ_HEAD[h];
-                    LZ_HEAD[h] = i;
+                    prev[i] = (LZ_HEAD_GEN[h] === gen ? LZ_HEAD[h] : -1);
+                    LZ_HEAD[h] = i; LZ_HEAD_GEN[h] = gen;
                 }
                 if (best_len >= 3) {
                     out[outLen++] = ~((best_len << 16) | best_dist);
                     const end = Math.min(i + best_len, n - 2);
                     for (let j = i + 1; j < end; j++) {
                         const h2 = ((data_bytes[j] << 10) ^ (data_bytes[j + 1] << 5) ^ data_bytes[j + 2]) & 0xFFFF;
-                        prev[j] = LZ_HEAD[h2];
-                        LZ_HEAD[h2] = j;
+                        prev[j] = (LZ_HEAD_GEN[h2] === gen ? LZ_HEAD[h2] : -1);
+                        LZ_HEAD[h2] = j; LZ_HEAD_GEN[h2] = gen;
                     }
                     i += best_len;
                 } else {
@@ -1416,11 +1648,13 @@
             return res;
         }
 
-        function generate_encoding_int(table, maxSym) {
-            const sorted = Object.entries(table)
-                .map(([k, v]) => [Number(k), v])
-                .filter(([, v]) => v > 0)
-                .sort((a, b) => (a[1] !== b[1] ? a[1] - b[1] : a[0] - b[0]));
+        function generate_encoding_int(table, maxSym, needStr = false) {
+            const sorted = [];
+            for (const k in table) {
+                const v = table[k];
+                if (v > 0) sorted.push([Number(k), v]);
+            }
+            sorted.sort((a, b) => (a[1] !== b[1] ? a[1] - b[1] : a[0] - b[0]));
             let prev_val = 0, prev_w = 0;
             const codeRev = new Uint32Array(maxSym);
             const codeLen = new Uint8Array(maxSym);
@@ -1431,9 +1665,18 @@
                 prev_w = v;
                 codeRev[k] = revBits(prev_val, v);
                 codeLen[k] = v;
-                codeStr[k] = b_str(prev_val, v);
+                if (needStr) codeStr[k] = b_str(prev_val, v);
             }
             return { codeRev, codeLen, codeStr };
+        }
+        // codeStr は必要なシンボルだけ遅延生成する（全シンボル分の文字列を作らない）
+        function getCodeStr(enc, sym) {
+            let s = enc.codeStr[sym];
+            if (s === undefined) {
+                s = b_str(revBits(enc.codeRev[sym], enc.codeLen[sym]), enc.codeLen[sym]);
+                enc.codeStr[sym] = s;
+            }
+            return s;
         }
 
         function encode_len_table(lst) {
@@ -1464,33 +1707,56 @@
             return encoded;
         }
 
-        function get_huffman_block(lit_table, dist_table) {
+        // ヘッダ文字列は動的ブロックが実際に選ばれたときだけ組み立てる。
+        // ビット長は数値だけで先に求められる（出力不変）。
+        function prepare_huffman_block(lit_table, dist_table) {
             const lit_size = Math.max(...Object.keys(lit_table).map(Number).concat([256])) + 1;
             const dist_size = Math.max(...Object.keys(dist_table).map(Number).concat([0])) + 1;
             const lit_list = Array.from({length: lit_size}, (_, i) => lit_table[i] || 0);
             const dist_list = Array.from({length: dist_size}, (_, i) => dist_table[i] || 0);
             const lit_encoded = encode_len_table(lit_list);
             const dist_encoded = encode_len_table(dist_list);
-            const all_encoded = lit_encoded.concat(dist_encoded);
             const tally = {};
-            for (const val of all_encoded) if (typeof val === 'number') tally[val] = (tally[val] || 0n) + 1n;
+            let extraBits = 0;
+            for (const val of lit_encoded) {
+                if (typeof val === 'number') tally[val] = (tally[val] || 0n) + 1n;
+                else extraBits += val.length;
+            }
+            for (const val of dist_encoded) {
+                if (typeof val === 'number') tally[val] = (tally[val] || 0n) + 1n;
+                else extraBits += val.length;
+            }
             const eh = huffman_encoding_big(tally, 7);
-            const et = generate_encoding_int(eh, 19).codeStr;
-            const lit_data = lit_encoded.map(v => typeof v === 'number' ? et[v] : v).join('');
-            const dist_data = dist_encoded.map(v => typeof v === 'number' ? et[v] : v).join('');
             const order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
             const el = order.map(v => eh[v] || 0);
             let r_idx = -1;
             for (let idx = el.length - 1; idx >= 0; idx--) if (el[idx] !== 0) { r_idx = idx; break; }
             const fel = el.slice(0, Math.max(r_idx, 3) + 1);
-            return [
-                b_str_rev(lit_size - 257, 5),
-                b_str_rev(dist_size - 1, 5),
-                b_str_rev(fel.length - 4, 4),
-                fel.map(v => b_str_rev(v, 3)).join(''),
-                lit_data,
-                dist_data
-            ].join('');
+            let bodyBits = extraBits;
+            for (const k in tally) bodyBits += Number(tally[k]) * eh[k];
+            const length = 5 + 5 + 4 + fel.length * 3 + bodyBits;
+            let cachedStr = null;
+            return {
+                length,
+                materialize() {
+                    if (cachedStr !== null) return cachedStr;
+                    const et = generate_encoding_int(eh, 19, true).codeStr;
+                    const lit_data = lit_encoded.map(v => typeof v === 'number' ? et[v] : v).join('');
+                    const dist_data = dist_encoded.map(v => typeof v === 'number' ? et[v] : v).join('');
+                    cachedStr = [
+                        b_str_rev(lit_size - 257, 5),
+                        b_str_rev(dist_size - 1, 5),
+                        b_str_rev(fel.length - 4, 4),
+                        fel.map(v => b_str_rev(v, 3)).join(''),
+                        lit_data,
+                        dist_data
+                    ].join('');
+                    return cachedStr;
+                }
+            };
+        }
+        function get_huffman_block(lit_table, dist_table) {
+            return prepare_huffman_block(lit_table, dist_table).materialize();
         }
 
         const FIXED_INT = (() => {
@@ -1546,17 +1812,25 @@
                 stream.push((chunkIsFinal ? '1' : '0') + '00' + '0'.repeat(pad));
                 stream.push_bytes(pack16LE(chunkLen));
                 stream.push_bytes(pack16LE((~chunkLen) & 0xFFFF));
-                if (chunkLen > 0) stream.push_bytes(raw.subarray(pos, pos + chunkLen));
+                if (chunkLen > 0) {
+                    // 単一トークンを丸ごと出す場合は同一オブジェクトを渡し、
+                    // finalize の parts と CRC キャッシュを効かせる
+                    if (pos === 0 && chunkLen === raw.length && group_tokens.length === 1 && group_tokens[0].times === 1n) {
+                        stream.push_bytes(group_tokens[0].data);
+                    } else {
+                        stream.push_bytes(raw.subarray(pos, pos + chunkLen));
+                    }
+                }
                 pos += chunkLen;
             }
         }
 
-        function emit_small_group_fast(stream, group_tokens, is_final, rawLen, groupKey, storedSkipState) {
+        function emit_small_group_fast(stream, group_tokens, is_final, rawLen, groupKey, storedSkipState, noStored = false) {
             const numStored = Math.max(1, Math.ceil(rawLen / 65535));
             const firstPad = (8 - ((stream.register.length + 3) % 8)) % 8;
             const storedBits = 3 + firstPad + 32 + (numStored - 1) * 40 + 8 * rawLen;
 
-            if (groupKey >= 0 && rawLen > 32768) {
+            if (!noStored && groupKey >= 0 && rawLen > 32768) {
                 const st = storedSkipState.get(groupKey);
                 if (st && st.skipLeft > 0) {
                     st.skipLeft--;
@@ -1647,12 +1921,12 @@
             let hasDist = false;
             for (let k = 0; k < 30; k++) if (TMP_DIST[k] > 0) { hasDist = true; break; }
             const dist_huff = hasDist ? huffman_encoding_num(TMP_DIST, 30, 15) : { 0: 0 };
-            const huffHdrBits = get_huffman_block(lit_huff, dist_huff);
+            const huffHdr = prepare_huffman_block(lit_huff, dist_huff);
 
             let dynBodyBits = dynExtraBits;
             for (let k = 0; k < 286; k++) if (TMP_LIT[k] > 0) dynBodyBits += TMP_LIT[k] * lit_huff[k];
             if (hasDist) for (let k = 0; k < 30; k++) if (TMP_DIST[k] > 0) dynBodyBits += TMP_DIST[k] * dist_huff[k];
-            const dynTotalBits = 3 + huffHdrBits.length + dynBodyBits;
+            const dynTotalBits = 3 + huffHdr.length + dynBodyBits;
 
             let fixedTotalBits = Infinity, fixedLz = null;
             if (rawLen <= 4096) {
@@ -1672,7 +1946,7 @@
                 fixedTotalBits = fb;
             }
 
-            if (storedBits < dynTotalBits && storedBits <= fixedTotalBits) {
+            if (!noStored && storedBits < dynTotalBits && storedBits <= fixedTotalBits) {
                 if (groupKey >= 0 && rawLen > 32768 && (dynTotalBits - storedBits) > 200) {
                     storedSkipState.set(groupKey, { skipLeft: 32 });
                 } else if (groupKey >= 0) storedSkipState.delete(groupKey);
@@ -1701,12 +1975,12 @@
                 stream.register = '';
                 bw.writeBits(is_final ? 1 : 0, 1);
                 bw.writeBits(2, 2);
-                bw.writeBitStr(huffHdrBits);
+                bw.writeBitStr(huffHdr.materialize());
                 write_lzss_to_writer(bw, cached[0].lz, litEnc.codeRev, litEnc.codeLen, distEnc.codeRev, distEnc.codeLen);
                 bw.writeBits(litEnc.codeRev[0x100], litEnc.codeLen[0x100]);
                 stream.push_writer(bw);
             } else {
-                stream.push((is_final ? '1' : '0') + '01' + huffHdrBits);
+                stream.push((is_final ? '1' : '0') + '01' + huffHdr.materialize());
                 for (const { token, lz } of cached) {
                     const bw = new ByteBitWriter(token.data.length + 16);
                     write_lzss_to_writer(bw, lz, litEnc.codeRev, litEnc.codeLen, distEnc.codeRev, distEnc.codeLen);
@@ -1718,7 +1992,7 @@
                         const reps = Math.floor((tNum - 1) / pc), rem_t = (tNum - 1) % pc;
                         if (reps > 0) {
                             const ls = LEN_SYM[match_len], ds = DIST_SYM[dlen];
-                            stream.push_repeat(litEnc.codeStr[ls] + b_str_rev(LEN_EXT_VAL[match_len], LEN_EXT_BITS[match_len]) + distEnc.codeStr[ds] + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen]), BigInt(reps));
+                            stream.push_repeat(getCodeStr(litEnc, ls) + b_str_rev(LEN_EXT_VAL[match_len], LEN_EXT_BITS[match_len]) + getCodeStr(distEnc, ds) + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen]), BigInt(reps));
                         }
                         const rem_bytes = dlen * rem_t;
                         if (rem_bytes > 0) {
@@ -1726,7 +2000,7 @@
                                 for (let r = 0; r < rem_t; r++) { stream.push_bytes(full); if (rem) stream.push(rem); }
                             } else {
                                 const rs = LEN_SYM[rem_bytes], ds = DIST_SYM[dlen];
-                                stream.push(litEnc.codeStr[rs] + b_str_rev(LEN_EXT_VAL[rem_bytes], LEN_EXT_BITS[rem_bytes]) + distEnc.codeStr[ds] + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen]));
+                                stream.push(getCodeStr(litEnc, rs) + b_str_rev(LEN_EXT_VAL[rem_bytes], LEN_EXT_BITS[rem_bytes]) + getCodeStr(distEnc, ds) + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen]));
                             }
                         }
                     } else if (dlen > 258 && dlen <= 32768 && tNum > 1) {
@@ -1734,15 +2008,15 @@
                         const parts = [];
                         for (let s = 0; s < dlen; s += 258) {
                             const slen = Math.min(258, dlen - s);
-                            if (slen < 3) { for (let j = s; j < s + slen; j++) parts.push(litEnc.codeStr[token.data[j]]); }
-                            else { const ls = LEN_SYM[slen], ds = DIST_SYM[dlen]; parts.push(litEnc.codeStr[ls] + b_str_rev(LEN_EXT_VAL[slen], LEN_EXT_BITS[slen]) + distEnc.codeStr[ds] + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen])); }
+                            if (slen < 3) { for (let j = s; j < s + slen; j++) parts.push(getCodeStr(litEnc, token.data[j])); }
+                            else { const ls = LEN_SYM[slen], ds = DIST_SYM[dlen]; parts.push(getCodeStr(litEnc, ls) + b_str_rev(LEN_EXT_VAL[slen], LEN_EXT_BITS[slen]) + getCodeStr(distEnc, ds) + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen])); }
                         }
                         stream.push_repeat(parts.join(''), BigInt(tNum - 1));
                     } else {
                         for (let r = 0; r < tNum; r++) { stream.push_bytes(full); if (rem) stream.push(rem); }
                     }
                 }
-                stream.push(litEnc.codeStr[0x100]);
+                stream.push(getCodeStr(litEnc, 0x100));
             }
         }
 
@@ -1795,7 +2069,7 @@
                     const reps = (token.times - 1n) / pc_bi, rem_t = (token.times - 1n) % pc_bi;
                     if (reps > 0n) {
                         const ls = LEN_SYM[match_len], ds = DIST_SYM[dlen];
-                        stream.push_repeat(litEnc.codeStr[ls] + b_str_rev(LEN_EXT_VAL[match_len], LEN_EXT_BITS[match_len]) + distEnc.codeStr[ds] + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen]), reps);
+                        stream.push_repeat(getCodeStr(litEnc, ls) + b_str_rev(LEN_EXT_VAL[match_len], LEN_EXT_BITS[match_len]) + getCodeStr(distEnc, ds) + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen]), reps);
                     }
                     const rem_bytes = dlen * Number(rem_t);
                     if (rem_bytes > 0) {
@@ -1803,7 +2077,7 @@
                             for (let r = 0n; r < rem_t; r++) { stream.push_bytes(full); if (rem) stream.push(rem); }
                         } else {
                             const rs = LEN_SYM[rem_bytes], ds = DIST_SYM[dlen];
-                            stream.push(litEnc.codeStr[rs] + b_str_rev(LEN_EXT_VAL[rem_bytes], LEN_EXT_BITS[rem_bytes]) + distEnc.codeStr[ds] + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen]));
+                            stream.push(getCodeStr(litEnc, rs) + b_str_rev(LEN_EXT_VAL[rem_bytes], LEN_EXT_BITS[rem_bytes]) + getCodeStr(distEnc, ds) + b_str_rev(DIST_EXT_VAL[dlen], DIST_EXT_BITS[dlen]));
                         }
                     }
                 } else {
@@ -1811,14 +2085,14 @@
                     stream.push_repeat(s + rem, token.times);
                 }
             }
-            stream.push(litEnc.codeStr[0x100]);
+            stream.push(getCodeStr(litEnc, 0x100));
         }
 
-        function emit_group_best(stream, group_tokens, is_final, groupKey, storedSkipState) {
+        function emit_group_best(stream, group_tokens, is_final, groupKey, storedSkipState, noStored = false) {
             let totalRaw = 0n;
             for (const t of group_tokens) totalRaw += BigInt(t.data.length) * t.times;
             if (totalRaw <= 16n * 1024n * 1024n) {
-                emit_small_group_fast(stream, group_tokens, is_final, Number(totalRaw), groupKey, storedSkipState);
+                emit_small_group_fast(stream, group_tokens, is_final, Number(totalRaw), groupKey, storedSkipState, noStored);
             } else {
                 emit_huge_group(stream, group_tokens, is_final);
             }
@@ -1929,14 +2203,621 @@
             return (Number(scaled) / 1e6).toFixed(6) + "%";
         }
 
+// =========================================================
+        // 多層gzipへの埋め込みと抽出
+        // フレーム: "EMB1" + mode(1) + payloadLen(u32LE) + payload + crc32(payload)(u32LE)
+        // =========================================================
+        function b64ToBytes(b64) {
+            const bin = atob(b64 || '');
+            const out = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+            return out;
+        }
+        function bytesToB64(bytes) {
+            let s = '';
+            for (let i = 0; i < bytes.length; i += 32768) {
+                s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+            }
+            return btoa(s);
+        }
+        function crc32OfBytes(bytes) {
+            const c = new CRC32();
+            c.push_bytes(bytes);
+            return c.to_crc32();
+        }
+        function crc32FromNorm(norm, sizeBytes) {
+            const sizeBits = BigInt(sizeBytes) * 8n;
+            const ret = (crcMul(norm, crcPow2(32n)) ^ crcMul(0xFFFFFFFF, crcPow2(sizeBits))) >>> 0;
+            return revBits((ret ^ 0xFFFFFFFF) >>> 0, 32);
+        }
+        const EMBED_MODE_ID = { prefix: 1, fname: 2, meta: 3, stego: 4, scatter: 5, center: 6 };
+        function buildEmbedFrame(mode, payload) {
+            const frame = new Uint8Array(4 + 1 + 4 + payload.length + 4);
+            frame.set([0x45, 0x4D, 0x42, 0x31], 0); // EMB1
+            frame[4] = EMBED_MODE_ID[mode] || 0;
+            frame.set(pack32LE(payload.length), 5);
+            frame.set(payload, 9);
+            frame.set(pack32LE(crc32OfBytes(payload)), 9 + payload.length);
+            return frame;
+        }
+        function parseEmbedFrame(bytes) {
+            if (bytes.length < 13) return null;
+            if (!(bytes[0] === 0x45 && bytes[1] === 0x4D && bytes[2] === 0x42 && bytes[3] === 0x31)) return null;
+            const len = (bytes[5] | (bytes[6] << 8) | (bytes[7] << 16) | (bytes[8] << 24)) >>> 0;
+            const total = 9 + len + 4;
+            if (bytes.length < total) return { incomplete: true, total, modeId: bytes[4] };
+            const payload = bytes.slice(9, 9 + len);
+            const crcStored = (bytes[9 + len] | (bytes[10 + len] << 8) | (bytes[11 + len] << 16) | (bytes[12 + len] << 24)) >>> 0;
+            if (crc32OfBytes(payload) !== crcStored) throw new Error('埋め込みフレームのCRC32が一致しません。');
+            return { payload, total, modeId: bytes[4] };
+        }
+        // --- 分散型（scatter）の区間計画 ---
+        // フレームをhex化し（'A'を含まない）、1文字ずつフィラー'A'の間に散らす。
+        // 区間長は決定的シードでランダム化する（予測と生成で同じ配置になる）。
+        function embedSeededRandom(seed) {
+            let a = seed >>> 0;
+            return function() {
+                a = (a + 0x6D2B79F5) >>> 0;
+                let t = a;
+                t = Math.imul(t ^ (t >>> 15), t | 1);
+                t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+        function planScatter(frame, targetSize) {
+            const hexLen = frame.length * 2;
+            const gapCount = hexLen + 1;
+            const totalFiller = targetSize - BigInt(hexLen);
+            if (totalFiller < BigInt(gapCount)) {
+                throw new Error(`scatter方式の容量不足: 目標展開サイズ${targetSize}Bではフレーム${frame.length}B（hex${hexLen}文字＋区間${gapCount}）を散らせません。サイズを大きくするかペイロードを短くしてください。`);
+            }
+            // 区間は最低16バイトを目安にし、足りなければ詰める
+            const maxMinGap = totalFiller / BigInt(gapCount);
+            const minGap = maxMinGap > 16n ? 16n : maxMinGap;
+            let remaining = totalFiller - minGap * BigInt(gapCount);
+            const seed = (crc32OfBytes(frame) ^ Number(targetSize & 0xFFFFFFFFn) ^ (hexLen * 2654435761)) >>> 0;
+            const rand = embedSeededRandom(seed);
+            const weights = [];
+            let weightSum = 0n;
+            for (let i = 0; i < gapCount; i++) {
+                // 指数分布寄りの重みで区間長にばらつきを付ける
+                const w = BigInt(Math.floor(-Math.log(1 - rand() * 0.999999) * 1000000) + 1);
+                weights.push(w);
+                weightSum += w;
+            }
+            const gaps = weights.map(w => minGap + (remaining * w) / weightSum);
+            let allocated = gaps.reduce((a, b) => a + b, 0n);
+            // 端数は先頭の区間から1ずつ配る
+            for (let i = 0; allocated < totalFiller; i = (i + 1) % gapCount) {
+                gaps[i] += 1n;
+                allocated += 1n;
+            }
+            let hex = '';
+            for (const b of frame) hex += b.toString(16).padStart(2, '0');
+            return { hex, gaps };
+        }
+        function parseGzipHeader(bytes) {
+            if (bytes.length < 18 || bytes[0] !== 31 || bytes[1] !== 139 || bytes[2] !== 8) return null;
+            const flg = bytes[3];
+            let pos = 10;
+            if (flg & 0x04) { // FEXTRA
+                if (pos + 2 > bytes.length) return null;
+                const xlen = bytes[pos] | (bytes[pos + 1] << 8);
+                pos += 2 + xlen;
+            }
+            let fname = null;
+            if (flg & 0x08) { // FNAME
+                const start = pos;
+                while (pos < bytes.length && bytes[pos] !== 0) pos++;
+                fname = bytes.slice(start, pos);
+                pos++;
+            }
+            if (flg & 0x10) { // FCOMMENT
+                while (pos < bytes.length && bytes[pos] !== 0) pos++;
+                pos++;
+            }
+            if (flg & 0x02) pos += 2; // FHCRC
+            if (pos > bytes.length) return null;
+            return { headerLen: pos, flg, fname, meta: bytes.slice(4, 10) };
+        }
+        async function inflatePrefix(bytes, limit) {
+            if (typeof DecompressionStream === 'undefined') {
+                throw new Error('このブラウザは DecompressionStream に対応していないため抽出できません。');
+            }
+            const ds = new DecompressionStream('gzip');
+            const writer = ds.writable.getWriter();
+            writer.write(bytes).catch(() => {});
+            writer.close().catch(() => {});
+            const reader = ds.readable.getReader();
+            const chunks = [];
+            let total = 0;
+            try {
+                while (total < limit) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    chunks.push(value);
+                    total += value.length;
+                }
+            } catch (e) {
+                if (total === 0) throw e;
+                // 切り詰めたgzipでは末尾でエラーになるが、得られた接頭辞は使える
+            }
+            try { await reader.cancel(); } catch (e) { /* ignore */ }
+            const out = new Uint8Array(Math.min(total, limit));
+            let off = 0;
+            for (const c of chunks) {
+                const take = Math.min(c.length, out.length - off);
+                if (take <= 0) break;
+                out.set(c.subarray(0, take), off);
+                off += take;
+            }
+            return out;
+        }
+        // --- DEFLATEブロック走査（stego抽出用。展開はせずBTYPE列だけ読む） ---
+        const DEFLATE_LEN_BASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+        const DEFLATE_LEN_EXTRA = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+        const DEFLATE_DIST_BASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+        const DEFLATE_DIST_EXTRA = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+        function buildDecodeTable(lengths) {
+            const maxLen = Math.max(...lengths, 0);
+            const map = new Map();
+            let code = 0;
+            for (let len = 1; len <= maxLen; len++) {
+                for (let sym = 0; sym < lengths.length; sym++) {
+                    if (lengths[sym] === len) {
+                        map.set((len << 16) | code, sym);
+                        code++;
+                    }
+                }
+                code <<= 1;
+            }
+            return { map, maxLen };
+        }
+        function scanDeflateBlockTypes(bytes, offset) {
+            let pos = offset, bitPos = 0;
+            const readBit = () => {
+                if (pos >= bytes.length) throw new Error('DEFLATEストリームが途中で終わっています。');
+                const b = (bytes[pos] >> bitPos) & 1;
+                bitPos++;
+                if (bitPos === 8) { bitPos = 0; pos++; }
+                return b;
+            };
+            const readBits = (n) => {
+                let v = 0;
+                for (let i = 0; i < n; i++) v |= readBit() << i;
+                return v;
+            };
+            const decodeSym = (table) => {
+                let code = 0;
+                for (let len = 1; len <= table.maxLen; len++) {
+                    code = (code << 1) | readBit();
+                    const sym = table.map.get((len << 16) | code);
+                    if (sym !== undefined) return sym;
+                }
+                throw new Error('Huffman符号を復号できません。');
+            };
+            const types = [];
+            for (;;) {
+                const bfinal = readBits(1);
+                const btype = readBits(2);
+                let blockSymbols = 0;
+                let blockLen = -1;
+                if (btype === 0) {
+                    if (bitPos !== 0) { bitPos = 0; pos++; }
+                    if (pos + 4 > bytes.length) throw new Error('storedブロックが途中で終わっています。');
+                    const len = bytes[pos] | (bytes[pos + 1] << 8);
+                    blockLen = len;
+                    pos += 4 + len;
+                    if (pos > bytes.length) throw new Error('storedブロックが途中で終わっています。');
+                } else if (btype === 1 || btype === 2) {
+                    let litLengths, distLengths;
+                    if (btype === 1) {
+                        litLengths = new Array(288);
+                        for (let i = 0; i < 288; i++) litLengths[i] = i <= 143 ? 8 : i <= 255 ? 9 : i <= 279 ? 7 : 8;
+                        distLengths = new Array(32).fill(5);
+                    } else {
+                        const hlit = readBits(5) + 257;
+                        const hdist = readBits(5) + 1;
+                        const hclen = readBits(4) + 4;
+                        const order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+                        const clLengths = new Array(19).fill(0);
+                        for (let i = 0; i < hclen; i++) clLengths[order[i]] = readBits(3);
+                        const clTable = buildDecodeTable(clLengths);
+                        const all = [];
+                        while (all.length < hlit + hdist) {
+                            const sym = decodeSym(clTable);
+                            if (sym <= 15) all.push(sym);
+                            else if (sym === 16) {
+                                const prev = all[all.length - 1];
+                                const rep = 3 + readBits(2);
+                                for (let i = 0; i < rep; i++) all.push(prev);
+                            } else if (sym === 17) {
+                                const rep = 3 + readBits(3);
+                                for (let i = 0; i < rep; i++) all.push(0);
+                            } else {
+                                const rep = 11 + readBits(7);
+                                for (let i = 0; i < rep; i++) all.push(0);
+                            }
+                        }
+                        litLengths = all.slice(0, hlit);
+                        distLengths = all.slice(hlit, hlit + hdist);
+                    }
+                    const litTable = buildDecodeTable(litLengths);
+                    const distTable = buildDecodeTable(distLengths);
+                    for (;;) {
+                        const sym = decodeSym(litTable);
+                        blockSymbols++;
+                        if (sym < 256) continue;
+                        if (sym === 256) break;
+                        const li = sym - 257;
+                        if (li >= DEFLATE_LEN_BASE.length) throw new Error('長さ符号が不正です。');
+                        readBits(DEFLATE_LEN_EXTRA[li]);
+                        const dsym = decodeSym(distTable);
+                        if (dsym >= DEFLATE_DIST_BASE.length) throw new Error('距離符号が不正です。');
+                        readBits(DEFLATE_DIST_EXTRA[dsym]);
+                    }
+                } else {
+                    throw new Error('予約済みBTYPEです。');
+                }
+                types.push({ type: btype, empty: btype === 0 ? blockLen === 0 : blockSymbols <= 1 });
+                if (bfinal) break;
+                if (types.length > 10000000) throw new Error('ブロック数が多すぎます。');
+            }
+            return types;
+        }
+        function emitLzBlock(stream, lz, is_final, type) {
+            // type: 1=fixed Huffman, 2=dynamic Huffman（stego用。平文は不変）
+            if (type === 1) {
+                const bw = new ByteBitWriter(lz.length * 2 + 64);
+                bw.writeBitStr(stream.register);
+                stream.register = '';
+                bw.writeBits(is_final ? 1 : 0, 1);
+                bw.writeBits(1, 2);
+                write_lzss_to_writer(bw, lz, FIXED_INT.lit.codeRev, FIXED_INT.lit.codeLen, FIXED_INT.dRev, FIXED_INT.dLen);
+                bw.writeBits(FIXED_INT.lit.codeRev[0x100], FIXED_INT.lit.codeLen[0x100]);
+                stream.push_writer(bw);
+                return;
+            }
+            const litCounts = new Uint32Array(286);
+            const distCounts = new Uint32Array(30);
+            for (let i = 0; i < lz.length; i++) {
+                const c = lz[i];
+                if (c >= 0) litCounts[c]++;
+                else {
+                    const raw = ~c;
+                    litCounts[LEN_SYM[raw >>> 16]]++;
+                    distCounts[DIST_SYM[raw & 0xFFFF]]++;
+                }
+            }
+            litCounts[0x100]++;
+            const lit_huff = huffman_encoding_num(litCounts, 286, 15);
+            let hasDist = false;
+            for (let k = 0; k < 30; k++) if (distCounts[k] > 0) { hasDist = true; break; }
+            const dist_huff = hasDist ? huffman_encoding_num(distCounts, 30, 15) : { 0: 0 };
+            const hdr = prepare_huffman_block(lit_huff, dist_huff);
+            const litEnc = generate_encoding_int(lit_huff, 286);
+            const distEnc = hasDist ? generate_encoding_int(dist_huff, 30) : { codeRev: new Uint32Array(30), codeLen: new Uint8Array(30), codeStr: {} };
+            const bw = new ByteBitWriter(lz.length * 2 + 512);
+            bw.writeBitStr(stream.register);
+            stream.register = '';
+            bw.writeBits(is_final ? 1 : 0, 1);
+            bw.writeBits(2, 2);
+            bw.writeBitStr(hdr.materialize());
+            write_lzss_to_writer(bw, lz, litEnc.codeRev, litEnc.codeLen, distEnc.codeRev, distEnc.codeLen);
+            bw.writeBits(litEnc.codeRev[0x100], litEnc.codeLen[0x100]);
+            stream.push_writer(bw);
+        }
+        function emitStegoOuter(stream, tokens, frame) {
+            let totalRaw = 0n;
+            for (const t of tokens) totalRaw += BigInt(t.data.length) * t.times;
+            if (totalRaw > 4n * 1024n * 1024n) {
+                throw new Error(`stego方式は最外層入力が4MiB以下のときだけ使えます（現在 ${fastFormatBytes(totalRaw)}）。レイヤー数を増やしてください。`);
+            }
+            const rawLen = Number(totalRaw);
+            const raw = new Uint8Array(rawLen);
+            let off = 0;
+            for (const t of tokens) {
+                const tm = Number(t.times);
+                for (let i = 0; i < tm; i++) { raw.set(t.data, off); off += t.data.length; }
+            }
+            const lz = lzss_fast(raw);
+            const frameBits = frame.length * 8;
+            // LZ符号列をブロックに均等分割し、BTYPE(固定=0/動的=1)で1bitずつ埋める。
+            // 符号数が足りない分は空ブロック(固定=0/stored=1)で補う（平文は不変）。
+            const dataBlocks = Math.min(frameBits, lz.length);
+            const emptyBlocks = frameBits - dataBlocks;
+            for (let b = 0; b < dataBlocks; b++) {
+                const start = Math.floor(b * lz.length / dataBlocks);
+                const end = Math.floor((b + 1) * lz.length / dataBlocks);
+                const bit = (frame[b >> 3] >> (7 - (b & 7))) & 1;
+                const isFinal = emptyBlocks === 0 && b === dataBlocks - 1;
+                emitLzBlock(stream, lz.subarray(start, end), isFinal, bit ? 2 : 1);
+            }
+            for (let b = 0; b < emptyBlocks; b++) {
+                const bitIndex = dataBlocks + b;
+                const bit = (frame[bitIndex >> 3] >> (7 - (bitIndex & 7))) & 1;
+                const isFinal = b === emptyBlocks - 1;
+                if (bit === 0) {
+                    emitLzBlock(stream, lz.subarray(0, 0), isFinal, 1);
+                } else {
+                    stream.push((isFinal ? '1' : '0') + '00');
+                    stream.align();
+                    stream.push_bytes(pack16LE(0));
+                    stream.push_bytes(pack16LE(0xFFFF));
+                }
+            }
+        }
+        // 分散型・中央型の抽出: 外層は通常展開で剥がし、最内平文は
+        // ストリーミングで処理する（全体をメモリに載せない）。
+        // ただし中間層のgzipファイルは実体化するため、巨大な目標サイズでは
+        // 中間サイズ上限に当たる場合がある（先頭型のような接頭辞抽出はできない配置）。
+        async function extractEmbedStreamed(bytes, mode) {
+            if (typeof DecompressionStream === 'undefined') {
+                throw new Error('このブラウザは DecompressionStream に対応していないため抽出できません。');
+            }
+            let data = bytes;
+            for (let depth = 0; depth < 100000; depth++) {
+                const ds = new DecompressionStream('gzip');
+                const writer = ds.writable.getWriter();
+                writer.write(data).catch(() => {});
+                writer.close().catch(() => {});
+                const reader = ds.readable.getReader();
+                // 先頭2バイトで「まだgzip層か」「最内平文か」を判定する
+                const peekChunks = [];
+                let peekLen = 0;
+                let streamDone = false;
+                while (peekLen < 2 && !streamDone) {
+                    const { done, value } = await reader.read();
+                    if (done) { streamDone = true; break; }
+                    peekChunks.push(value);
+                    peekLen += value.length;
+                }
+                const peekByte = (i) => {
+                    let off = i;
+                    for (const c of peekChunks) {
+                        if (off < c.length) return c[off];
+                        off -= c.length;
+                    }
+                    return -1;
+                };
+                if (peekLen >= 2 && peekByte(0) === 31 && peekByte(1) === 139) {
+                    // 中間層: 全体を実体化して次の層へ
+                    const chunks = [...peekChunks];
+                    let total = peekLen;
+                    while (!streamDone) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        chunks.push(value);
+                        total += value.length;
+                        if (total > 512 * 1024 * 1024) {
+                            try { await reader.cancel(); } catch (e) { /* ignore */ }
+                            throw new Error('中間層が512MiBを超えるため抽出できません。目標展開サイズが大きすぎる配置です。');
+                        }
+                    }
+                    data = new Uint8Array(total);
+                    let off = 0;
+                    for (const c of chunks) { data.set(c, off); off += c.length; }
+                    continue;
+                }
+                // 最内平文をストリーミング処理する
+                const feed = async (onChunk) => {
+                    for (const c of peekChunks) {
+                        const r = onChunk(c);
+                        if (r !== undefined) return r;
+                    }
+                    while (!streamDone) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        const r = onChunk(value);
+                        if (r !== undefined) {
+                            try { await reader.cancel(); } catch (e) { /* ignore */ }
+                            return r;
+                        }
+                    }
+                    return undefined;
+                };
+                if (mode === 'scatter') {
+                    // フィラー'A'を除去するとhex化フレームが残る
+                    const kept = [];
+                    await feed((chunk) => {
+                        for (let i = 0; i < chunk.length; i++) {
+                            if (chunk[i] !== 65) kept.push(chunk[i]);
+                        }
+                    });
+                    const hex = new TextDecoder().decode(new Uint8Array(kept));
+                    if (hex.length % 2 !== 0 || /[^0-9a-f]/.test(hex)) {
+                        throw new Error('scatter方式のhexフレームが不正です。');
+                    }
+                    const frameBytes = new Uint8Array(hex.length / 2);
+                    for (let i = 0; i < frameBytes.length; i++) {
+                        frameBytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+                    }
+                    const frame = parseEmbedFrame(frameBytes);
+                    if (!frame || !frame.payload) throw new Error('scatterフレームが見つかりません。');
+                    return frame.payload;
+                }
+                // center: フィラーの中からEMB1を探し、フレーム分だけ集める
+                let tail = new Uint8Array(0);
+                let collected = null;
+                let frameTotal = null;
+                const found = await feed((chunk) => {
+                    if (collected === null) {
+                        const merged = new Uint8Array(tail.length + chunk.length);
+                        merged.set(tail);
+                        merged.set(chunk, tail.length);
+                        let idx = -1;
+                        for (let i = 0; i + 4 <= merged.length; i++) {
+                            if (merged[i] === 0x45 && merged[i + 1] === 0x4D && merged[i + 2] === 0x42 && merged[i + 3] === 0x31) { idx = i; break; }
+                        }
+                        if (idx < 0) {
+                            tail = merged.slice(Math.max(0, merged.length - 3));
+                            return undefined;
+                        }
+                        collected = [merged.slice(idx)];
+                    } else {
+                        collected.push(chunk);
+                    }
+                    const have = collected.reduce((a, c) => a + c.length, 0);
+                    if (frameTotal === null && have >= 9) {
+                        const head = new Uint8Array(9);
+                        let off = 0;
+                        for (const c of collected) {
+                            const take = Math.min(c.length, 9 - off);
+                            head.set(c.subarray(0, take), off);
+                            off += take;
+                            if (off >= 9) break;
+                        }
+                        const payloadLen = (head[5] | (head[6] << 8) | (head[7] << 16) | (head[8] << 24)) >>> 0;
+                        frameTotal = 9 + payloadLen + 4;
+                    }
+                    if (frameTotal !== null && have >= frameTotal) {
+                        const buf = new Uint8Array(frameTotal);
+                        let off = 0;
+                        for (const c of collected) {
+                            const take = Math.min(c.length, frameTotal - off);
+                            if (take <= 0) break;
+                            buf.set(c.subarray(0, take), off);
+                            off += take;
+                        }
+                        const frame = parseEmbedFrame(buf);
+                        if (!frame || !frame.payload) throw new Error('centerフレームが不正です。');
+                        return frame.payload;
+                    }
+                    return undefined;
+                });
+                if (found !== undefined) return found;
+                throw new Error('最内平文に埋め込みフレームが見つかりません。');
+            }
+            throw new Error('埋め込みフレームを取り出せませんでした。');
+        }
+        async function extractEmbed(bytes, mode) {
+            if (mode === 'prefix') {
+                let limit = 1024 * 1024;
+                for (let restart = 0; restart < 4; restart++) {
+                    let data = bytes;
+                    let needRestart = false;
+                    for (let depth = 0; depth < 100000; depth++) {
+                        const out = await inflatePrefix(data, limit);
+                        const frame = parseEmbedFrame(out);
+                        if (frame && frame.payload) return frame.payload;
+                        if (frame && frame.incomplete) {
+                            limit = frame.total + 4 * 1024 * 1024;
+                            needRestart = true;
+                            break;
+                        }
+                        if (out.length >= 2 && out[0] === 31 && out[1] === 139) {
+                            data = out;
+                            continue;
+                        }
+                        throw new Error('最内層に埋め込みフレームが見つかりません。');
+                    }
+                    if (!needRestart) break;
+                }
+                throw new Error('埋め込みフレームを取り出せませんでした。');
+            }
+            if (mode === 'fname') {
+                const chunks = new Map();
+                let total = null;
+                let data = bytes;
+                for (let depth = 0; depth < 100000; depth++) {
+                    const hdr = parseGzipHeader(data);
+                    if (!hdr) throw new Error('gzipヘッダを解析できません。');
+                    if (hdr.fname) {
+                        const name = new TextDecoder().decode(hdr.fname);
+                        const m = name.match(/^emb2\.(\d+)\.(\d+)\.([A-Za-z0-9\-_]+)$/);
+                        if (m) {
+                            chunks.set(Number(m[1]), m[3]);
+                            total = Number(m[2]);
+                            if (chunks.size >= total) break;
+                        }
+                    }
+                    const out = await inflatePrefix(data, 65536);
+                    if (out.length < 2 || out[0] !== 31 || out[1] !== 139) break;
+                    data = out;
+                }
+                if (total === null || chunks.size < total) throw new Error('FNAMEチャンクが揃いません。');
+                let b64 = '';
+                for (let i = 0; i < total; i++) b64 += chunks.get(i);
+                b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+                while (b64.length % 4) b64 += '=';
+                const frame = parseEmbedFrame(b64ToBytes(b64));
+                if (!frame || !frame.payload) throw new Error('FNAMEフレームが不正です。');
+                return frame.payload;
+            }
+            if (mode === 'meta') {
+                const collected = [];
+                let data = bytes;
+                let frameTotal = null;
+                for (let depth = 0; depth < 100000; depth++) {
+                    const hdr = parseGzipHeader(data);
+                    if (!hdr) throw new Error('gzipヘッダを解析できません。');
+                    for (const b of hdr.meta) collected.push(b);
+                    if (collected.length >= 13 && frameTotal === null) {
+                        const probe = parseEmbedFrame(new Uint8Array(collected));
+                        if (!probe) throw new Error('metaフレームのマジックが一致しません。');
+                        frameTotal = probe.total;
+                    }
+                    if (frameTotal !== null && collected.length >= frameTotal) break;
+                    const out = await inflatePrefix(data, 65536);
+                    if (out.length < 2 || out[0] !== 31 || out[1] !== 139) break;
+                    data = out;
+                }
+                const frame = parseEmbedFrame(new Uint8Array(collected));
+                if (!frame || !frame.payload) throw new Error('metaフレームが揃いません。');
+                return frame.payload;
+            }
+            if (mode === 'stego') {
+                const hdr = parseGzipHeader(bytes);
+                if (!hdr) throw new Error('gzipヘッダを解析できません。');
+                const blocks = scanDeflateBlockTypes(bytes, hdr.headerLen);
+                const bits = [];
+                for (const blk of blocks) {
+                    if (!blk.empty) {
+                        if (blk.type === 1) bits.push(0);
+                        else if (blk.type === 2) bits.push(1);
+                        else throw new Error('stego方式ではないデータブロック（stored等）が含まれています。');
+                    }
+                }
+                for (const blk of blocks) {
+                    if (blk.empty) {
+                        if (blk.type === 1) bits.push(0);
+                        else if (blk.type === 0) bits.push(1);
+                        else throw new Error('stego方式ではない空ブロックが含まれています。');
+                    }
+                }
+                const frameBytes = new Uint8Array(Math.floor(bits.length / 8));
+                for (let i = 0; i < frameBytes.length * 8; i++) {
+                    if (bits[i]) frameBytes[i >> 3] |= (1 << (7 - (i & 7)));
+                }
+                const frame = parseEmbedFrame(frameBytes);
+                if (!frame || !frame.payload) throw new Error('stegoフレームが不正です。');
+                return frame.payload;
+            }
+            if (mode === 'scatter' || mode === 'center') {
+                return extractEmbedStreamed(bytes, mode);
+            }
+            throw new Error('抽出方式が指定されていません。');
+        }
+
         let cachedKey = null;
         let cachedStream = null;
         let cachedFinalInfo = null;
 
-        self.onmessage = function(e) {
+        self.onmessage = async function(e) {
             try {
                 const { action, size_expr, unit_name, count_layers, filename, naming_mode, max_download_bytes } = e.data;
-                const reqKey = JSON.stringify([size_expr, unit_name, count_layers, filename, naming_mode]);
+                const embed_mode = e.data.embed_mode || 'none';
+                const embed_payload_b64 = e.data.embed_payload_b64 || '';
+                const embed_conceal = e.data.embed_conceal !== false;
+                const fast_bottom = !!e.data.fast_bottom && embed_mode === 'none';
+
+                if (action === 'extract') {
+                    const payload = await extractEmbed(new Uint8Array(e.data.buffer), embed_mode);
+                    self.postMessage({ type: 'extract_complete', payload_b64: bytesToB64(payload), mode: embed_mode });
+                    return;
+                }
+
+                const reqKey = JSON.stringify([size_expr, unit_name, count_layers, filename, naming_mode, embed_mode, embed_payload_b64, embed_conceal, fast_bottom]);
 
                 if (action === 'generate' && cachedKey === reqKey && cachedStream) {
                     const bytes = cachedStream.to_bytes(max_download_bytes);
@@ -1965,24 +2846,124 @@
                 const te = new TextEncoder();
                 const storedSkipState = new Map();
 
-                let tokens = [{ data: new Uint8Array([65]), times: target_size_setting }];
-                const initial_crc = new CRC32();
-                initial_crc.push_repeat_bytes(tokens[0].data, target_size_setting);
-                let data_crc = initial_crc.to_crc32();
+                // 埋め込みフレームと方式ごとの事前検証・容量計算
+                let embedFrame = null;
+                let fnameChunks = null;
+                let scatterPlan = null;
+                if (embed_mode !== 'none') {
+                    const payload = b64ToBytes(embed_payload_b64);
+                    embedFrame = buildEmbedFrame(embed_mode, payload);
+                    if (embed_mode === 'prefix') {
+                        if (BigInt(embedFrame.length) >= target_size_setting) {
+                            throw new Error(`prefix方式: フレーム${embedFrame.length}Bが目標展開サイズ以上です。サイズを大きくしてください。`);
+                        }
+                    } else if (embed_mode === 'fname') {
+                        const b64 = bytesToB64(embedFrame).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                        const chunkChars = Math.max(16, Math.ceil(b64.length / layers));
+                        if (chunkChars > 1024) {
+                            throw new Error(`fname方式の容量不足: ${layers}層では最大約${Math.floor(layers * 1024 * 3 / 4)}Bまでです。レイヤー数を増やしてください。`);
+                        }
+                        fnameChunks = [];
+                        for (let i = 0; i < b64.length; i += chunkChars) fnameChunks.push(b64.slice(i, i + chunkChars));
+                    } else if (embed_mode === 'center') {
+                        if (BigInt(embedFrame.length) >= target_size_setting) {
+                            throw new Error(`center方式: フレーム${embedFrame.length}Bが目標展開サイズ以上です。サイズを大きくしてください。`);
+                        }
+                    } else if (embed_mode === 'scatter') {
+                        scatterPlan = planScatter(embedFrame, target_size_setting);
+                    } else if (embed_mode === 'meta') {
+                        if (embedFrame.length > 6 * layers) {
+                            throw new Error(`meta方式の容量不足: ${layers}層ではフレーム${6 * layers}B（ペイロード${Math.max(0, 6 * layers - 13)}B）までです。レイヤー数を増やしてください。`);
+                        }
+                    }
+                }
+
+                let tokens;
+                let data_crc;
+                if (embed_mode === 'prefix') {
+                    const filler = target_size_setting - BigInt(embedFrame.length);
+                    tokens = [
+                        { data: embedFrame, times: 1n },
+                        { data: new Uint8Array([65]), times: filler }
+                    ];
+                    const initial_crc = new CRC32();
+                    initial_crc.push_bytes(embedFrame);
+                    initial_crc.push_repeat_bytes(tokens[1].data, filler);
+                    data_crc = initial_crc.to_crc32();
+                } else if (embed_mode === 'center') {
+                    const fillerTotal = target_size_setting - BigInt(embedFrame.length);
+                    const before = fillerTotal / 2n;
+                    const after = fillerTotal - before;
+                    const fillerByte = new Uint8Array([65]);
+                    tokens = [];
+                    if (before > 0n) tokens.push({ data: fillerByte, times: before });
+                    tokens.push({ data: embedFrame, times: 1n });
+                    if (after > 0n) tokens.push({ data: fillerByte, times: after });
+                    const initial_crc = new CRC32();
+                    if (before > 0n) initial_crc.push_repeat_bytes(fillerByte, before);
+                    initial_crc.push_bytes(embedFrame);
+                    if (after > 0n) initial_crc.push_repeat_bytes(fillerByte, after);
+                    data_crc = initial_crc.to_crc32();
+                } else if (embed_mode === 'scatter') {
+                    const fillerByte = new Uint8Array([65]);
+                    tokens = [];
+                    const initial_crc = new CRC32();
+                    for (let i = 0; i < scatterPlan.hex.length; i++) {
+                        const gap = scatterPlan.gaps[i];
+                        tokens.push({ data: fillerByte, times: gap });
+                        initial_crc.push_repeat_bytes(fillerByte, gap);
+                        const ch = new Uint8Array([scatterPlan.hex.charCodeAt(i)]);
+                        tokens.push({ data: ch, times: 1n });
+                        initial_crc.push_bytes(ch);
+                    }
+                    const lastGap = scatterPlan.gaps[scatterPlan.gaps.length - 1];
+                    tokens.push({ data: fillerByte, times: lastGap });
+                    initial_crc.push_repeat_bytes(fillerByte, lastGap);
+                    data_crc = initial_crc.to_crc32();
+                } else {
+                    tokens = [{ data: new Uint8Array([65]), times: target_size_setting }];
+                    const initial_crc = new CRC32();
+                    initial_crc.push_repeat_bytes(tokens[0].data, target_size_setting);
+                    data_crc = initial_crc.to_crc32();
+                }
 
                 let stream = null;
                 let current_uncompressed = target_size_setting;
-                let curInfo = describeSize(current_uncompressed);
+                let curInfo = null;
+
+                // 進捗は数値行をバッチ送信し、整形はメイン側の表示分だけ行う
+                let progressRows = [];
+                let lastProgressFlush = Date.now();
+                const flushProgress = (force) => {
+                    if (progressRows.length === 0) return;
+                    if (!force && progressRows.length < 128 && Date.now() - lastProgressFlush < 50) return;
+                    self.postMessage({ type: 'layer_progress_batch', data: progressRows });
+                    progressRows = [];
+                    lastProgressFlush = Date.now();
+                };
+
+                // 底打ち高速モード（opt-in・出力変化）: stored決め打ち＋CRC結合。
+                // サイズとCRCはO(1)/層、実体はmemcpyのみ。
+                let fastState = null;
 
                 for (let count = 0; count < layers; count++) {
                     const data_size = current_uncompressed;
+                    const seqFromOuter = layers - 1 - count;
 
-                    const fnStr = computeLayerFilename(filename, count, naming_mode);
+                    let fnStr = computeLayerFilename(filename, count, naming_mode);
+                    if (embed_mode === 'fname' && seqFromOuter < fnameChunks.length) {
+                        fnStr = `emb2.${seqFromOuter}.${fnameChunks.length}.${fnameChunks[seqFromOuter]}`;
+                    }
                     const fnBytes = fnStr.length > 0 ? te.encode(fnStr + "\0") : null;
                     const header = new Uint8Array(10);
                     header[0] = 31; header[1] = 139; header[2] = 8;
                     header[3] = fnBytes ? 0x08 : 0x00;
                     header[9] = 3;
+                    if (embed_mode === 'meta') {
+                        for (let i = 0; i < 6; i++) {
+                            header[4 + i] = embedFrame[seqFromOuter * 6 + i] || 0;
+                        }
+                    }
 
                     let fullHeader = header;
                     if (fnBytes) {
@@ -1991,22 +2972,104 @@
                         fullHeader.set(fnBytes, 10);
                     }
 
+                    if (fastState) {
+                        const prev = fastState.bytes;
+                        const prevLen = prev.length;
+                        const numChunks = Math.max(1, Math.ceil(prevLen / 65535));
+                        const outLen = fullHeader.length + numChunks * 5 + prevLen + 8;
+                        const fastCap = max_download_bytes || 512 * 1024 * 1024;
+                        if (outLen > fastCap) {
+                            throw new Error(`底打ち高速化では実体を保持するため、出力サイズがブラウザ安全上限 (${Math.floor(fastCap / (1024 * 1024))} MiB) を超えた時点で停止しました: ${fastFormatBytes(BigInt(outLen))}（底打ち高速化を切るか、レイヤー数を減らしてください）`);
+                        }
+                        const out = new Uint8Array(outLen);
+                        let o = 0;
+                        out.set(fullHeader, o); o += fullHeader.length;
+                        let pos = 0;
+                        for (let c = 0; c < numChunks; c++) {
+                            const chunkLen = Math.min(65535, prevLen - pos);
+                            out[o++] = (c === numChunks - 1) ? 1 : 0;
+                            out[o++] = chunkLen & 0xFF;
+                            out[o++] = (chunkLen >>> 8) & 0xFF;
+                            const nlen = (~chunkLen) & 0xFFFF;
+                            out[o++] = nlen & 0xFF;
+                            out[o++] = (nlen >>> 8) & 0xFF;
+                            out.set(prev.subarray(pos, pos + chunkLen), o);
+                            o += chunkLen;
+                            pos += chunkLen;
+                        }
+                        out.set(pack32LE(fastState.crc32), o); o += 4;
+                        out.set(pack32LE(prevLen >>> 0), o); o += 4;
+                        // CRC正規化値を結合で更新（全バイト再走査しない）
+                        const normOf = (bytes) => {
+                            let ret = 0;
+                            for (let i = 0; i < bytes.length; i++) {
+                                ret = (((ret << 8) | BYTE_REV[bytes[i]]) ^ NORM_BYTE_TABLE[ret >>> 24]) >>> 0;
+                            }
+                            return ret;
+                        };
+                        let norm = normOf(fullHeader);
+                        const combine = (segNorm, segLen) => {
+                            norm = (crcMul(norm, crcPow2(BigInt(segLen) * 8n)) ^ segNorm) >>> 0;
+                        };
+                        pos = 0;
+                        for (let c = 0; c < numChunks; c++) {
+                            const chunkLen = Math.min(65535, prevLen - pos);
+                            const sh = new Uint8Array(5);
+                            sh[0] = (c === numChunks - 1) ? 1 : 0;
+                            sh[1] = chunkLen & 0xFF;
+                            sh[2] = (chunkLen >>> 8) & 0xFF;
+                            const nlen = (~chunkLen) & 0xFFFF;
+                            sh[3] = nlen & 0xFF;
+                            sh[4] = (nlen >>> 8) & 0xFF;
+                            combine(normOf(sh), 5);
+                            if (numChunks === 1) {
+                                combine(fastState.norm, prevLen);
+                            } else {
+                                combine(normOf(prev.subarray(pos, pos + chunkLen)), chunkLen);
+                            }
+                            pos += chunkLen;
+                        }
+                        const footer = new Uint8Array(8);
+                        footer.set(pack32LE(fastState.crc32), 0);
+                        footer.set(pack32LE(prevLen >>> 0), 4);
+                        combine(normOf(footer), 8);
+
+                        const compressed_size = BigInt(outLen);
+                        progressRows.push({
+                            layer: count + 1,
+                            totalLayers: layers,
+                            uncompressed: current_uncompressed,
+                            compressed: compressed_size,
+                            crc: data_crc
+                        });
+                        flushProgress(count === layers - 1);
+                        fastState = { bytes: out, norm, crc32: crc32FromNorm(norm, outLen) };
+                        current_uncompressed = compressed_size;
+                        data_crc = fastState.crc32;
+                        continue;
+                    }
+
                     stream = new BitStream(fullHeader);
 
-                    const groups = [];
-                    let curSmall = [];
-                    for (const tok of tokens) {
-                        if (tok.times >= 100n && tok.data.length <= 258) {
-                            if (curSmall.length > 0) { groups.push(curSmall); curSmall = []; }
-                            groups.push([tok]);
-                        } else {
-                            curSmall.push(tok);
+                    if (embed_mode === 'stego' && count === layers - 1) {
+                        emitStegoOuter(stream, tokens, embedFrame);
+                    } else {
+                        const groups = [];
+                        let curSmall = [];
+                        for (const tok of tokens) {
+                            if (tok.times >= 100n && tok.data.length <= 258) {
+                                if (curSmall.length > 0) { groups.push(curSmall); curSmall = []; }
+                                groups.push([tok]);
+                            } else {
+                                curSmall.push(tok);
+                            }
                         }
-                    }
-                    if (curSmall.length > 0) groups.push(curSmall);
+                        if (curSmall.length > 0) groups.push(curSmall);
 
-                    for (let gi = 0; gi < groups.length; gi++) {
-                        emit_group_best(stream, groups[gi], gi === groups.length - 1, gi, storedSkipState);
+                        const noStored = embed_mode !== 'none' && embed_conceal && count >= layers - 3;
+                        for (let gi = 0; gi < groups.length; gi++) {
+                            emit_group_best(stream, groups[gi], gi === groups.length - 1, gi, storedSkipState, noStored);
+                        }
                     }
 
                     stream.align();
@@ -2015,31 +3078,51 @@
 
                     tokens = stream.finalize_tokens();
                     const compressed_size = stream.total_bytes();
-                    const compInfo = describeSize(compressed_size);
 
-                    self.postMessage({
-                        type: 'layer_progress',
-                        data: {
-                            layer: count + 1,
-                            totalLayers: layers,
-                            uncompressedStr: curInfo.str,
-                            compressedStr: compInfo.str,
-                            ratioStr: fastFormatRatio(compressed_size, current_uncompressed, compInfo.bitLen, curInfo.bitLen),
-                            crc: "0x" + data_crc.toString(16).toUpperCase().padStart(8, '0')
-                        }
+                    progressRows.push({
+                        layer: count + 1,
+                        totalLayers: layers,
+                        uncompressed: current_uncompressed,
+                        compressed: compressed_size,
+                        crc: data_crc
                     });
+                    flushProgress(count === layers - 1);
 
                     current_uncompressed = compressed_size;
-                    curInfo = compInfo;
                     data_crc = stream.get_crc();
-                }
 
+                    if (fast_bottom && count + 1 < layers &&
+                        compressed_size >= data_size &&
+                        compressed_size <= 16n * 1024n * 1024n) {
+                        const bytes = stream.to_bytes(16 * 1024 * 1024);
+                        fastState = {
+                            bytes,
+                            norm: new CRC32().normalize_bytes(bytes),
+                            crc32: data_crc
+                        };
+                    }
+                }
+                flushProgress(true);
+                curInfo = describeSize(current_uncompressed);
+
+                if (fastState) {
+                    const fastBytes = fastState.bytes;
+                    cachedStream = {
+                        to_bytes(maxBytes = 512 * 1024 * 1024) {
+                            if (fastBytes.length > maxBytes) {
+                                throw new Error(`出力サイズがブラウザ安全上限 (${Math.floor(maxBytes / (1024 * 1024))} MiB) を超えています: ${fastFormatBytes(BigInt(fastBytes.length))}（レイヤー数を増やしてください）`);
+                            }
+                            return fastBytes.slice();
+                        }
+                    };
+                } else {
+                    cachedStream = stream;
+                }
                 cachedKey = reqKey;
-                cachedStream = stream;
                 cachedFinalInfo = curInfo;
 
                 if (action === 'generate') {
-                    const bytes = stream.to_bytes(max_download_bytes);
+                    const bytes = cachedStream.to_bytes(max_download_bytes);
                     self.postMessage({
                         type: 'generation_complete',
                         finalSizeStr: curInfo.str,
@@ -2061,18 +3144,18 @@
     </script>
 
     <div class="app-window surface">
-        <aside class="sidebar glass is-lit is-reflective">
+        <aside class="sidebar glass is-wide is-lit is-reflective">
             <div class="sidebar-header">
                 <div>
                     <h1 class="on-glass-text">Symbolic Deflate</h1>
                     <p class="subtitle on-glass-text">メモリ非展開・超巨大多重 GZIP 生成</p>
                 </div>
-                <button type="button" class="glass-toggle" id="glassToggleBtn" aria-pressed="true" title="ガラス透過効果の切り替え">
+                <button type="button" class="glass-toggle" id="glassToggleBtn" data-mode="lite" aria-label="ガラス表現: 軽量（押すとフルに切り替え）" title="ガラス表現の切り替え（軽量 → フル → OFF）">
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <rect x="2.5" y="2.5" width="11" height="11" rx="2"/>
                         <path d="M5 11L11 5M5 7L7 5"/>
                     </svg>
-                    <span>ガラス</span>
+                    <span>ガラス: 軽量</span>
                 </button>
             </div>
 
@@ -2093,7 +3176,7 @@
                             <option value="QiB">QiB</option>
                         </select>
                     </div>
-                    <div class="input-help">
+                    <div class="input-help on-glass-text">
                         数式（2^120・1&lt;&lt;100・0x1p100）や大きな整数をそのまま入力できます。
                     </div>
                 </div>
@@ -2108,6 +3191,10 @@
                         <input type="number" id="layerInput" min="1" max="100000" value="15" aria-label="圧縮レイヤー数数値入力">
                     </div>
                 </div>
+                <label class="check-row on-glass-text">
+                    <input type="checkbox" id="fastBottomCheck">
+                    <span>底打ち高速化（stored決め打ち・出力が少し大きくなる）</span>
+                </label>
             </div>
 
             <div class="control-section">
@@ -2123,7 +3210,43 @@
                         <option value="uniform">全層同一 (ファイル名統一)</option>
                         <option value="cumulative">累積拡張子 (.gz 連続)</option>
                     </select>
-                    <div class="input-help">「~l」は現在の階層番号に自動置換されます。</div>
+                    <div class="input-help on-glass-text">「~l」は現在の階層番号に自動置換されます。</div>
+                </div>
+            </div>
+
+            <div class="control-section">
+                <div class="control-group">
+                    <label class="on-glass-text" for="embedModeSelect">埋め込み（任意）</label>
+                    <select id="embedModeSelect">
+                        <option value="none" selected>なし（通常生成）</option>
+                        <optgroup label="配置">
+                            <option value="prefix">先頭配置（最内平文の先頭＋フィラー）</option>
+                            <option value="scatter">分散配置（1文字ずつフィラーの間に散布）</option>
+                            <option value="center">中央配置（フィラーの真ん中に配置）</option>
+                        </optgroup>
+                        <optgroup label="その他">
+                            <option value="fname">FNAME（約768B/層まで）</option>
+                            <option value="meta">ヘッダ項目（6B/層）</option>
+                            <option value="stego">最外層ブロック選択（1bit/ブロック）</option>
+                        </optgroup>
+                    </select>
+                    <div class="input-help on-glass-text">通常は「なし」のままで構いません。埋め込む場合は、展開後の配置（先頭・分散・中央）から選べます。</div>
+                </div>
+                <div class="control-group" id="embedPayloadGroup" hidden>
+                    <label class="on-glass-text" for="embedPayloadInput">埋め込むテキスト</label>
+                    <textarea id="embedPayloadInput" rows="3" placeholder="埋め込む文字列"></textarea>
+                </div>
+                <label class="check-row on-glass-text" id="embedConcealRow" hidden>
+                    <input type="checkbox" id="embedConcealCheck" checked>
+                    <span>隠蔽: 外側3層でstoredブロックを禁止</span>
+                </label>
+                <div class="control-group" id="extractGroup" hidden>
+                    <label class="on-glass-text" for="extractFileInput">埋め込みの抽出（生成ファイルを選択）</label>
+                    <input type="file" id="extractFileInput">
+                    <button type="button" class="btn-secondary" id="extractBtn">
+                        <span>選択ファイルから抽出</span>
+                    </button>
+                    <textarea id="extractResult" rows="3" readonly placeholder="抽出結果がここに出ます"></textarea>
                 </div>
             </div>
 
@@ -2183,7 +3306,10 @@
 
             <section class="section-block" aria-label="階層別圧縮統計">
                 <div class="section-header-row">
-                    <div class="section-heading">階層別推移</div>
+                    <div class="section-title-group">
+                        <div class="section-heading">階層別推移</div>
+                        <span class="stale-note" id="staleResultNote" hidden>条件が変更されました（未再計算）</span>
+                    </div>
                     <div class="table-pager" id="tablePager" aria-label="階層テーブルページ送り">
                         <button type="button" class="pager-btn" id="pagerFirstBtn" title="最初のページ">先頭</button>
                         <button type="button" class="pager-btn" id="pagerPrevBtn" title="前のページ">前</button>
@@ -2368,6 +3494,10 @@
         const predictBtn = document.getElementById('predictBtn');
         const generateBtn = document.getElementById('generateBtn');
         const glassToggleBtn = document.getElementById('glassToggleBtn');
+        // 結果テーブルが現在の条件で計算されたものかを見分けるための版数
+        let settingsVersion = 0;
+        let resultVersion = 0;
+        let currentJobVersion = 0;
 
         function getCurrentSizeMeta() {
             const unitShift = UNIT_SHIFTS[unitSelect.value] ?? 0;
@@ -2430,14 +3560,28 @@
             triggerFastUpdate();
         });
         layerInput.addEventListener('input', () => {
-            let val = parseInt(layerInput.value, 10);
-            if (isNaN(val) || val < 1) val = 1;
-            if (val > MAX_LAYERS) val = MAX_LAYERS;
-            layerRange.value = Math.min(val, 50);
-            syncSliderVisual();
+            // 入力途中（空文字や打ち直し中）は値を戻さず、表示だけ追随させる
+            const val = parseInt(layerInput.value, 10);
+            if (!isNaN(val) && val >= 1) {
+                layerRange.value = Math.min(val, 50);
+                syncSliderVisual();
+            }
             updateOptimalAndOverview();
             triggerFastUpdate();
         });
+        function clampLayerInput() {
+            const before = layerInput.value;
+            let val = parseInt(before, 10);
+            if (isNaN(val) || val < 1) val = 1;
+            if (val > MAX_LAYERS) val = MAX_LAYERS;
+            layerInput.value = val;
+            layerRange.value = Math.min(val, 50);
+            syncSliderVisual();
+            updateOptimalAndOverview();
+            if (String(val) !== before) triggerFastUpdate();
+        }
+        layerInput.addEventListener('change', clampLayerInput);
+        layerInput.addEventListener('blur', clampLayerInput);
         sizeInput.addEventListener('input', () => {
             updateOptimalAndOverview();
             triggerFastUpdate();
@@ -2467,22 +3611,45 @@
             }
         });
 
+        const glassModes = ['lite', 'full', 'off'];
+        const glassLabels = { lite: 'ガラス: 軽量', full: 'ガラス: フル', off: 'ガラス: OFF' };
+        let glassModeIndex = 0;
+
+        function applyGlassMode(mode) {
+            const root = document.documentElement;
+            root.classList.toggle('glass-full', mode === 'full');
+            root.classList.toggle('no-glass', mode === 'off');
+            glassToggleBtn.dataset.mode = mode;
+            const nextMode = glassModes[(glassModes.indexOf(mode) + 1) % glassModes.length];
+            glassToggleBtn.setAttribute('aria-label', `${glassLabels[mode]}（押すと${glassLabels[nextMode].replace('ガラス: ', '')}に切り替え）`);
+            const labelEl = glassToggleBtn.querySelector('span');
+            if (labelEl) labelEl.textContent = glassLabels[mode];
+        }
+
         glassToggleBtn.addEventListener('click', () => {
-            const isOff = document.documentElement.classList.toggle('no-glass');
-            glassToggleBtn.setAttribute('aria-pressed', String(!isOff));
+            glassModeIndex = (glassModeIndex + 1) % glassModes.length;
+            applyGlassMode(glassModes[glassModeIndex]);
         });
 
-        let reflectRaf = 0;
-        document.addEventListener('pointermove', (e) => {
-            const g = e.target.closest?.('.is-reflective');
-            if (!g || reflectRaf) return;
-            reflectRaf = requestAnimationFrame(() => {
-                const r = g.getBoundingClientRect();
-                g.style.setProperty('--px', (e.clientX - r.left) + 'px');
-                g.style.setProperty('--py', (e.clientY - r.top) + 'px');
-                reflectRaf = 0;
+        if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+            document.querySelectorAll('.is-reflective').forEach((g) => {
+                let reflectRaf = 0;
+                let lastX = 0;
+                let lastY = 0;
+                g.addEventListener('pointermove', (e) => {
+                    if (!document.documentElement.classList.contains('glass-full')) return;
+                    lastX = e.clientX;
+                    lastY = e.clientY;
+                    if (reflectRaf) return;
+                    reflectRaf = requestAnimationFrame(() => {
+                        const r = g.getBoundingClientRect();
+                        g.style.setProperty('--px', (lastX - r.left) + 'px');
+                        g.style.setProperty('--py', (lastY - r.top) + 'px');
+                        reflectRaf = 0;
+                    });
+                }, { passive: true });
             });
-        }, { passive: true });
+        }
 
         function computeLayerFilename(base, count, mode) {
             if (count === 0) return base.replace(/~l/g, '0');
@@ -2492,9 +3659,62 @@
             return base + ".gz".repeat(count);
         }
 
+        // Workerから数値で受けた行を表示分だけ整形する（旧describeSizeと同等表示）
+        function describeSizeExact(bi) {
+            if (bi < 1024n) {
+                const bitLen = bi <= 0n ? 0 : (bi.toString(2).length - 1);
+                return { bitLen, str: bi.toString() + " B" };
+            }
+            const hex = bi.toString(16);
+            const bitLen = (hex.length - 1) * 4 + (31 - Math.clz32(parseInt(hex[0], 16)));
+            const units = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB", "RiB", "QiB"];
+            const unitIdx = Math.min(Math.floor(bitLen / 10) - 1, units.length - 1);
+            const divBits = (unitIdx + 1) * 10;
+            if (bitLen - divBits > 59) {
+                const topHex = hex.slice(0, 14);
+                const topVal = Number(BigInt("0x" + topHex));
+                const remBits = (hex.length - topHex.length) * 4;
+                const log10Val = (remBits - divBits) * Math.LOG10E * Math.LN2 + Math.log10(topVal);
+                let exp10 = Math.floor(log10Val);
+                let mant = Math.pow(10, log10Val - exp10);
+                if (Number(mant.toFixed(2)) >= 10) { mant /= 10; exp10++; }
+                return { bitLen, str: `${mant.toFixed(2)}e+${exp10} ${units[unitIdx]} (~2^${bitLen} B)` };
+            }
+            const divider = 1n << BigInt(divBits);
+            const integerPart = bi / divider;
+            const remainder = bi % divider;
+            const fractionalPart = (remainder * 100n) / divider;
+            return { bitLen, str: integerPart.toString() + "." + fractionalPart.toString().padStart(2, '0') + " " + units[unitIdx] };
+        }
+        function formatRatioExact(compressed, uncompressed, compBitLen, uncompBitLen) {
+            if (uncompressed <= 0n) return "0.000000%";
+            const cb = compBitLen !== undefined ? compBitLen : describeSizeExact(compressed).bitLen;
+            const ub = uncompBitLen !== undefined ? uncompBitLen : describeSizeExact(uncompressed).bitLen;
+            if (ub - cb > 30) return "< 0.000001%";
+            const scaled = (compressed * 100000000n) / uncompressed;
+            if (scaled === 0n && compressed > 0n) return "< 0.000001%";
+            return (Number(scaled) / 1e6).toFixed(6) + "%";
+        }
+        function formatRowData(data) {
+            if (data.uncompressed === undefined) return data;
+            if (data._fmt) return data._fmt;
+            const uncompInfo = describeSizeExact(data.uncompressed);
+            const compInfo = describeSizeExact(data.compressed);
+            data._fmt = {
+                layer: data.layer,
+                totalLayers: data.totalLayers,
+                uncompressedStr: uncompInfo.str,
+                compressedStr: compInfo.str,
+                ratioStr: formatRatioExact(data.compressed, data.uncompressed, compInfo.bitLen, uncompInfo.bitLen),
+                crc: "0x" + (data.crc >>> 0).toString(16).toUpperCase().padStart(8, '0')
+            };
+            return data._fmt;
+        }
+
         // =========================================================
         // 軽量・高フレームレート DOM 描画（rAFバッチ + テーブルページング + ログ上限）
         // =========================================================
+        const TABLE_REDRAW_INTERVAL_MS = 200;
         let allLayerRows = [];
         let currentPage = 0;
         let autoFollowPage = true;
@@ -2502,8 +3722,13 @@
         let pendingLatestProgress = null;
         let uiRafId = 0;
         let tableDirty = false;
+        let renderedStart = -1;
+        let renderedCount = 0;
+        let lastTableRenderAt = 0;
+        let tableTimerId = 0;
 
-        function createRowElement(data) {
+        function createRowElement(rawData) {
+            const data = formatRowData(rawData);
             const tr = document.createElement('tr');
             const cells = [
                 { label: "階層", text: `L${data.layer}`, cls: "mono", style: "font-weight: 600;" },
@@ -2536,6 +3761,8 @@
             const total = allLayerRows.length;
 
             if (total === 0) {
+                renderedStart = -1;
+                renderedCount = 0;
                 pager.classList?.remove('is-visible');
                 tableBody.innerHTML = '<tr class="empty-row"><td colspan="5">「予測を計算」または「生成 &amp; ダウンロード」を実行すると、各階層のサイズがここに行として並びます。</td></tr>';
                 return;
@@ -2548,12 +3775,26 @@
             const start = currentPage * TABLE_PAGE_SIZE;
             const end = Math.min(total, start + TABLE_PAGE_SIZE);
 
-            const frag = document.createDocumentFragment();
-            for (let i = start; i < end; i++) {
-                frag.appendChild(createRowElement(allLayerRows[i]));
+            // 同一ページへの追加時は既存DOMを破棄せず差分行のみ追記する
+            if (renderedCount > 0 && start === renderedStart && end >= start + renderedCount) {
+                if (end > start + renderedCount) {
+                    const frag = document.createDocumentFragment();
+                    for (let i = start + renderedCount; i < end; i++) {
+                        frag.appendChild(createRowElement(allLayerRows[i]));
+                    }
+                    tableBody.appendChild(frag);
+                    renderedCount = end - start;
+                }
+            } else {
+                const frag = document.createDocumentFragment();
+                for (let i = start; i < end; i++) {
+                    frag.appendChild(createRowElement(allLayerRows[i]));
+                }
+                tableBody.innerHTML = '';
+                tableBody.appendChild(frag);
+                renderedStart = start;
+                renderedCount = end - start;
             }
-            tableBody.innerHTML = '';
-            tableBody.appendChild(frag);
 
             if (total > TABLE_PAGE_SIZE) {
                 pager.classList?.add('is-visible');
@@ -2565,6 +3806,7 @@
             } else {
                 pager.classList?.remove('is-visible');
             }
+            lastTableRenderAt = performance.now();
         }
 
         function flushLogs() {
@@ -2593,19 +3835,35 @@
             consoleBox.scrollTop = consoleBox.scrollHeight;
         }
 
-        function flushUiFrame() {
+        function flushUiFrame(forceTable = false) {
             uiRafId = 0;
             if (pendingLatestProgress) {
                 const d = pendingLatestProgress;
                 pendingLatestProgress = null;
-                const pct = Math.floor((d.layer / d.totalLayers) * 100);
+                const ratio = Math.min(1, Math.max(0, d.layer / d.totalLayers));
+                const pct = Math.floor(ratio * 100);
                 document.getElementById('progressState').textContent = `Layer ${d.layer} / ${d.totalLayers} 処理中`;
                 document.getElementById('progressPercent').textContent = `${pct}%`;
-                document.getElementById('progressBar').style.width = `${pct}%`;
+                document.getElementById('progressBar').style.transform = `scaleX(${ratio})`;
             }
             if (tableDirty) {
-                tableDirty = false;
-                renderTablePage();
+                const now = performance.now();
+                const elapsed = now - lastTableRenderAt;
+                if (forceTable || elapsed >= TABLE_REDRAW_INTERVAL_MS) {
+                    if (tableTimerId) {
+                        clearTimeout(tableTimerId);
+                        tableTimerId = 0;
+                    }
+                    tableDirty = false;
+                    renderTablePage();
+                } else if (!tableTimerId) {
+                    tableTimerId = setTimeout(() => {
+                        tableTimerId = 0;
+                        if (!tableDirty) return;
+                        tableDirty = false;
+                        renderTablePage();
+                    }, Math.max(16, TABLE_REDRAW_INTERVAL_MS - elapsed));
+                }
             }
             flushLogs();
         }
@@ -2613,7 +3871,7 @@
         function scheduleUiFlush() {
             if (uiRafId) return;
             if (typeof requestAnimationFrame === 'function') {
-                uiRafId = requestAnimationFrame(flushUiFrame);
+                uiRafId = requestAnimationFrame(() => flushUiFrame(false));
             } else {
                 flushUiFrame();
             }
@@ -2624,8 +3882,15 @@
             scheduleUiFlush();
         }
 
+        function updateStaleNote() {
+            const note = document.getElementById('staleResultNote');
+            if (note) note.hidden = !(allLayerRows.length > 0 && resultVersion !== settingsVersion);
+        }
+
         function triggerFastUpdate() {
+            settingsVersion++;
             document.getElementById('predictValue').textContent = "-- B";
+            updateStaleNote();
         }
 
         document.getElementById('pagerFirstBtn').addEventListener('click', () => { autoFollowPage = false; currentPage = 0; renderTablePage(); });
@@ -2640,6 +3905,7 @@
             currentAction = busy ? action : null;
             predictBtn.disabled = busy;
             generateBtn.disabled = busy;
+            document.getElementById('extractBtn').disabled = busy;
             const progressBox = document.getElementById('progressBox');
             const predictLabel = predictBtn.querySelector('span');
             if (busy && action === 'predict') {
@@ -2655,10 +3921,18 @@
         }
 
         function clearStatsTable() {
+            if (tableTimerId) {
+                clearTimeout(tableTimerId);
+                tableTimerId = 0;
+            }
             allLayerRows = [];
             currentPage = 0;
             autoFollowPage = true;
             tableDirty = false;
+            renderedStart = -1;
+            renderedCount = 0;
+            resultVersion = settingsVersion;
+            updateStaleNote();
             renderTablePage();
         }
 
@@ -2673,34 +3947,59 @@
             worker.onmessage = function(e) {
                 const { type, data, finalSizeStr, buffer, message } = e.data;
 
-                if (type === 'layer_progress') {
-                    allLayerRows.push(data);
-                    pendingLatestProgress = data;
-                    tableDirty = true;
-                    if (data.totalLayers <= 200 || data.layer <= 5 || data.layer === data.totalLayers || data.layer % 250 === 0) {
-                        pendingLogs.push({
-                            tag: currentAction === 'generate' ? "Gen" : "Progress",
-                            message: `L${data.layer} 完了: ${data.uncompressedStr} -> ${data.compressedStr}`,
-                            level: "info"
-                        });
+                if (type === 'layer_progress_batch' || type === 'layer_progress') {
+                    const rows = type === 'layer_progress_batch' ? data : [data];
+                    for (const row of rows) {
+                        allLayerRows.push(row);
+                        pendingLatestProgress = row;
+                        if (row.totalLayers <= 200 || row.layer <= 5 || row.layer === row.totalLayers || row.layer % 250 === 0) {
+                            const fmt = formatRowData(row);
+                            pendingLogs.push({
+                                tag: currentAction === 'generate' ? "Gen" : "Progress",
+                                message: `L${row.layer} 完了: ${fmt.uncompressedStr} -> ${fmt.compressedStr}`,
+                                level: "info"
+                            });
+                        }
                     }
+                    tableDirty = true;
                     scheduleUiFlush();
+                } else if (type === 'extract_complete') {
+                    flushUiFrame(true);
+                    document.getElementById('progressState').textContent = "抽出完了";
+                    document.getElementById('progressPercent').textContent = "100%";
+                    document.getElementById('progressBar').style.transform = "scaleX(1)";
+                    setBusyState(false);
+                    const bin = atob(e.data.payload_b64 || '');
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                    let text;
+                    try {
+                        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+                    } catch (err) {
+                        text = `(バイナリ ${bytes.length}B) base64: ${e.data.payload_b64}`;
+                    }
+                    document.getElementById('extractResult').value = text;
+                    addLog("Extract", `抽出完了 (${e.data.mode}方式, ${bytes.length}B)`, "ok");
                 } else if (type === 'prediction_complete') {
                     tableDirty = true;
-                    flushUiFrame();
+                    flushUiFrame(true);
+                    resultVersion = currentJobVersion;
+                    updateStaleNote();
                     document.getElementById('predictValue').textContent = finalSizeStr;
                     document.getElementById('progressState').textContent = "予測完了";
                     document.getElementById('progressPercent').textContent = "100%";
-                    document.getElementById('progressBar').style.width = "100%";
+                    document.getElementById('progressBar').style.transform = "scaleX(1)";
                     setBusyState(false);
                     addLog("Success", `計算完了。最終サイズ予測: ${finalSizeStr}`, "ok");
                 } else if (type === 'generation_complete') {
                     tableDirty = true;
-                    flushUiFrame();
+                    flushUiFrame(true);
+                    resultVersion = currentJobVersion;
+                    updateStaleNote();
                     document.getElementById('predictValue').textContent = finalSizeStr;
                     document.getElementById('progressState').textContent = "生成完了";
                     document.getElementById('progressPercent').textContent = "100%";
-                    document.getElementById('progressBar').style.width = "100%";
+                    document.getElementById('progressBar').style.transform = "scaleX(1)";
 
                     const baseFilename = document.getElementById('filenameInput').value;
                     const count_layers = parseInt(layerInput.value, 10);
@@ -2724,7 +4023,7 @@
                     setBusyState(false);
                     addLog("Success", `ファイル「${downloadFilename}」(${finalSizeStr}) の書き出し完了。`, "ok");
                 } else if (type === 'worker_error') {
-                    flushUiFrame();
+                    flushUiFrame(true);
                     document.getElementById('progressState').textContent = "中断しました";
                     setBusyState(false);
                     addLog("Error", message || "不明なエラーが発生しました。", "err");
@@ -2732,7 +4031,7 @@
             };
 
             worker.onerror = function(err) {
-                flushUiFrame();
+                flushUiFrame(true);
                 document.getElementById('progressState').textContent = "エラーで停止";
                 setBusyState(false);
                 if (worker) {
@@ -2758,6 +4057,7 @@
                 return;
             }
 
+            currentJobVersion = settingsVersion;
             initWorker();
             setBusyState(true, action);
 
@@ -2765,19 +4065,29 @@
                 document.getElementById('predictValue').textContent = "計算中...";
                 document.getElementById('progressState').textContent = `Layer 1 / ${count_layers} 準備中`;
                 document.getElementById('progressPercent').textContent = "0%";
-                document.getElementById('progressBar').style.width = "0%";
+                document.getElementById('progressBar').style.transform = "scaleX(0)";
                 clearStatsTable();
                 addLog("System", "バックグラウンドでの圧縮予測シミュレーションを開始しました。");
             } else {
                 document.getElementById('progressState').textContent = `Layer 1 / ${count_layers} 準備中`;
                 document.getElementById('progressPercent').textContent = "0%";
-                document.getElementById('progressBar').style.width = "0%";
+                document.getElementById('progressBar').style.transform = "scaleX(0)";
                 if (document.getElementById('predictValue').textContent === "-- B") {
                     clearStatsTable();
                 }
                 addLog("Gen", "Web Workerで圧縮ファイルの生成を開始しました。");
             }
 
+            const embedMode = document.getElementById('embedModeSelect').value;
+            let embedPayloadB64 = '';
+            if (embedMode !== 'none') {
+                const payloadBytes = new TextEncoder().encode(document.getElementById('embedPayloadInput').value);
+                let bin = '';
+                for (let i = 0; i < payloadBytes.length; i += 32768) {
+                    bin += String.fromCharCode.apply(null, payloadBytes.subarray(i, i + 32768));
+                }
+                embedPayloadB64 = btoa(bin);
+            }
             worker.postMessage({
                 action,
                 size_expr: sizeInput.value.trim(),
@@ -2785,14 +4095,55 @@
                 count_layers,
                 filename,
                 naming_mode: namingMode,
-                max_download_bytes: MAX_DOWNLOAD_BYTES
+                max_download_bytes: MAX_DOWNLOAD_BYTES,
+                embed_mode: embedMode,
+                embed_payload_b64: embedPayloadB64,
+                embed_conceal: document.getElementById('embedConcealCheck').checked,
+                fast_bottom: document.getElementById('fastBottomCheck').checked
             });
         }
 
         predictBtn.addEventListener('click', () => startWorkerJob('predict'));
         generateBtn.addEventListener('click', () => startWorkerJob('generate'));
+        function updateEmbedVisibility() {
+            const show = document.getElementById('embedModeSelect').value !== 'none';
+            document.getElementById('embedPayloadGroup').hidden = !show;
+            document.getElementById('embedConcealRow').hidden = !show;
+            document.getElementById('extractGroup').hidden = !show;
+        }
+        document.getElementById('embedModeSelect').addEventListener('change', () => {
+            updateEmbedVisibility();
+            triggerFastUpdate();
+        });
+        document.getElementById('embedPayloadInput').addEventListener('input', triggerFastUpdate);
+        document.getElementById('embedConcealCheck').addEventListener('change', triggerFastUpdate);
+        document.getElementById('fastBottomCheck').addEventListener('change', triggerFastUpdate);
+        document.getElementById('extractBtn').addEventListener('click', async () => {
+            const mode = document.getElementById('embedModeSelect').value;
+            const file = document.getElementById('extractFileInput').files[0];
+            if (mode === 'none') {
+                addLog("Error", "埋め込みの配置・方式を選んでください。", "err");
+                return;
+            }
+            if (!file) {
+                addLog("Error", "抽出するファイルを選択してください。", "err");
+                return;
+            }
+            initWorker();
+            setBusyState(true, 'extract');
+            document.getElementById('progressState').textContent = "抽出中";
+            try {
+                const buffer = await file.arrayBuffer();
+                worker.postMessage({ action: 'extract', embed_mode: mode, buffer }, [buffer]);
+            } catch (err) {
+                document.getElementById('progressState').textContent = "中断しました";
+                setBusyState(false);
+                addLog("Error", `ファイルの読み込みに失敗しました: ${err && err.message ? err.message : String(err)}`, "err");
+            }
+        });
 
         document.getElementById('predictValue').textContent = "-- B";
+        updateEmbedVisibility();
         syncSliderVisual();
         updateOptimalAndOverview();
     </script>
