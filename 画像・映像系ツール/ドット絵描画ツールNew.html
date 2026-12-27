@@ -153,6 +153,7 @@ header{
   font-size:15px;font-weight:700;cursor:pointer;max-width:clamp(140px,22vw,240px);
 }
 .brand-title .icon{color:rgb(var(--accent-strong))}
+header button.brand-rename{min-width:36px;width:36px;padding:0;flex:none}
 #headerProjectName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .brand-hint{font-size:11px;font-weight:500;color:var(--text-sub);white-space:nowrap}
 .header-actions{display:flex;align-items:center;gap:4px;margin-left:auto}
@@ -678,7 +679,8 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
 }
 @media(max-width:430px){
   header{gap:3px;padding:0 6px}
-  .brand-title{max-width:104px;font-size:13.5px;padding:0 6px}
+  .brand-title{max-width:72px;font-size:13.5px;padding:0 6px}
+  .brand-title .icon{display:none}
   .header-sep{display:none}
   .floating-quick-bar{left:6px;bottom:6px}
 }
@@ -686,7 +688,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
    作品名と取り消し・書き出しを守る */
 @media(max-width:400px){
   .header-pen-toggle{display:none}
-  .brand-title{max-width:92px;min-width:0}
+  .brand-title{max-width:64px;min-width:0}
   #btnHelp .desktop-label{display:none}
   .selection-floating-bar{padding:4px;gap:4px}
   .selection-floating-bar button{padding:0 8px}
@@ -695,7 +697,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
 @media(max-width:380px){
   /* ごく狭い画面ではヘルプと元に戻すを優先し、やり直しは3本指タップ／Ctrl+Yに譲る */
   .header-redo{display:none}
-  .brand-title{max-width:76px}
+  .brand-title{max-width:56px}
 }
 /* ----- 高さが小さい画面（横向きスマホ・小さいウィンドウ） ----- */
 @media(max-height:620px){
@@ -756,6 +758,9 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
       <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/></svg>
       <span id="headerProjectName">DotAnimPro</span>
       <span class="brand-hint">作品一覧 ▾</span>
+    </button>
+    <button class="brand-rename" onclick="app.renameCurrentProject()" title="作品名を変更" aria-label="作品名を変更">
+      <svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><path d="M16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4L16.5 4.5Z"/><path d="m14.5 6.5 3 3"/></svg>
     </button>
   </div>
   <div class="header-actions">
@@ -995,7 +1000,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <button onclick="app.loadFromStorage()" style="flex:1" title="最後に保存された状態に戻します。未保存の変更は失われます">保存に戻す</button>
         </div>
         <button class="wide" onclick="app.exportCurrentProjectSingle()" title="コマ・レイヤーごと復元できる編集用ファイルとして保存">この作品をJSONファイルに保存</button>
-        <button class="wide" onclick="app.renameCurrentProject()">作品名を変更</button>
+        <button class="wide" onclick="app.renameCurrentProject()" title="現在の作品の名前を変更します（1〜80文字）">作品名を変更</button>
         <div class="inline-row">
           <button onclick="app.exportAllBackup()" style="flex:1" title="全プロジェクトを1つのJSONにまとめて保存">全作品バックアップ</button>
           <button onclick="document.getElementById('backupLoader').click()" style="flex:1" title="バックアップJSONから復元">バックアップ復元</button>
@@ -1168,7 +1173,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
         <h3>はじめに・画面の見方</h3>
         <p>ドット絵とフレームアニメーションを作るツールです。描いた内容は自動でブラウザ内に保存されます。</p>
         <dl>
-          <dt>上部</dt><dd>作品名（押すと作品一覧）、保存状態、ペン／消しゴム切替、元に戻す・やり直す、キャンバスサイズ、JSON保存、ヘルプ、書き出し。</dd>
+          <dt>上部</dt><dd>作品名（押すと作品一覧、隣の鉛筆ボタンで名前変更）、保存状態、ペン／消しゴム切替、元に戻す・やり直す、キャンバスサイズ、JSON保存、ヘルプ、書き出し。</dd>
           <dt>左</dt><dd>ツール、ペンの太さ、表示設定（グリッド・対称・テーマなど）、ショートカット。</dd>
           <dt>中央</dt><dd>キャンバス。左下のバーで貼り付け、ペンの太さ確認、表示の拡大・縮小、全体表示ができます。</dd>
           <dt>右</dt><dd>色とパレット、レイヤー、ファイル操作、キャンバス操作。</dd>
@@ -1279,8 +1284,8 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <li>「今すぐ保存」は自動保存を待たずに保存します（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。「保存に戻す」は最後に保存された状態に戻し、未保存の変更を捨てます。</li>
           <li>「この作品をJSONファイルに保存」は、コマとレイヤーを含む編集用ファイルとして保存します。作品一覧の「JSONを読み込む」や「ファイルを開く」で戻せます。</li>
           <li>「全作品バックアップ」は全作品を1つのJSONファイルにまとめます。「バックアップ復元」でそのファイルから作品を戻せます（既存の作品は消えず、追加されます）。</li>
-          <li>上部の作品名を押すと作品一覧が開きます。作品の切り替え、新規作成、複製、削除、書き出しができます。削除した作品はバックアップがないと戻せません。</li>
-          <li>「作品名を変更」で現在の作品の名前を変えられます。</li>
+          <li>上部の作品名を押すと作品一覧が開きます。作品の切り替え、新規作成、名前変更、複製、削除、書き出しができます。削除した作品はバックアップがないと戻せません。</li>
+          <li>作品名は、上部の鉛筆ボタン、右パネルの「作品名を変更」、作品一覧の各作品の「名前」ボタンから変えられます。名前は1〜80文字で、空にはできません。変更した名前は保存され、書き出しファイル名にも使われます。</li>
         </ul>
       </section>
 
@@ -2375,7 +2380,9 @@ class PixelApp {
         const meta = this.projectListCache.find(p => p.id === id);
         if (meta) {
             this.currentProjectName = meta.name;
-            document.getElementById('headerProjectName').innerText = meta.name;
+            const headerName = document.getElementById('headerProjectName');
+            headerName.innerText = meta.name;
+            headerName.title = meta.name;
             this.width = Math.max(1, Math.floor(meta.width) || 32);
             this.height = Math.max(1, Math.floor(meta.height) || 32);
         }
@@ -2594,14 +2601,24 @@ class PixelApp {
     }
 
     /* ----- 作品の新規作成・名前変更・複製・ギャラリー・削除 ----- */
+    /* 作品名の検証: 前後の空白を除いて1〜80文字。問題があれば理由を表示して null を返す */
+    validateProjectName(raw) {
+        const name = String(raw == null ? '' : raw).trim();
+        if (!name) { uiNotify('作品名を入力してください（空にはできません）'); return null; }
+        const len = [...name].length;
+        if (len > 80) { uiNotify('作品名は80文字以内にしてください（現在' + len + '文字）'); return null; }
+        return name;
+    }
+
     async createNewProjectPrompt() {
         const vals = await uiForm('新しい作品', [
-            { label: '作品名', value: '作品 ' + (this.projectListCache.length + 1) },
+            { label: '作品名（1〜80文字）', value: '作品 ' + (this.projectListCache.length + 1) },
             { label: '幅 (px)', value: '32', type: 'number' },
             { label: '高さ (px)', value: '32', type: 'number' }
         ], '作成');
-        if (!vals || !vals[0].trim()) return;
-        const name = vals[0].trim();
+        if (!vals) return;
+        const name = this.validateProjectName(vals[0]);
+        if (!name) return;
         const w = parseInt(vals[1], 10);
         const h = parseInt(vals[2], 10);
         if (!(w >= 1 && h >= 1)) { uiNotify('幅と高さは1以上の数値を入力してください'); return; }
@@ -2618,17 +2635,33 @@ class PixelApp {
         this.loadProject(id, true);
     }
 
-    async renameCurrentProject() {
-        const meta = this.projectListCache.find(p => p.id === this.currentProjectId);
-        if (!meta) return;
-        const vals = await uiForm('作品名を変更', [{ label: '新しい作品名', value: meta.name }], '変更');
-        if (!vals || !vals[0].trim()) return;
-        meta.name = vals[0].trim();
+    /* 作品名変更（ヘッダーの鉛筆ボタン・右パネル・ギャラリーの各カードから共通） */
+    async renameProject(id) {
+        const targetId = id || this.currentProjectId;
+        const meta = this.projectListCache.find(p => p.id === targetId);
+        if (!meta) { uiNotify('名前を変更できる作品がありません'); return; }
+        const vals = await uiForm('作品名を変更', [{ label: '新しい作品名（1〜80文字）', value: meta.name }], '変更');
+        if (!vals) return;
+        const name = this.validateProjectName(vals[0]);
+        if (!name) return;
+        if (name === meta.name) { uiNotify('作品名は変更されていません'); return; }
+        meta.name = name;
         meta.updatedAt = Date.now();
-        this.currentProjectName = meta.name;
-        document.getElementById('headerProjectName').innerText = meta.name;
-        await this.saveProjectList(this.projectListCache);
-        uiNotify('作品名を変更しました');
+        if (targetId === this.currentProjectId) {
+            this.currentProjectName = name;
+            const headerName = document.getElementById('headerProjectName');
+            headerName.innerText = name;
+            headerName.title = name;
+        }
+        const ok = await this.saveProjectList(this.projectListCache);
+        // ギャラリーを開いたまま変更した場合は一覧表示も新しい名前で描き直す
+        if (document.getElementById('galleryModal').style.display === 'flex') this.openGalleryModal();
+        uiNotify(ok ? '作品名を変更しました: ' + name
+                    : '作品名を変更しましたが保存に失敗しました。バックアップを取得してください');
+    }
+
+    renameCurrentProject() {
+        return this.renameProject(this.currentProjectId);
     }
 
     async duplicateProject(id) {
@@ -2636,7 +2669,8 @@ class PixelApp {
         const meta = this.projectListCache.find(p => p.id === id);
         const data = this.projectDataCache.get(id);
         if (!meta || !data) { uiNotify('複製できるデータがありません'); return; }
-        const newId = this.addImportedProject({ ...meta, name: meta.name + ' のコピー' }, this.cloneData(data));
+        const copyName = [...(meta.name + ' のコピー')].slice(0, 80).join('');
+        const newId = this.addImportedProject({ ...meta, name: copyName }, this.cloneData(data));
         await this.saveProjectList(this.projectListCache);
         await this.persistKey('data_' + newId, this.projectDataCache.get(newId));
         uiNotify('作品を複製しました');
@@ -2654,9 +2688,10 @@ class PixelApp {
             const dateStr = new Date(p.updatedAt).toLocaleDateString();
             card.innerHTML = `
                 <img class="project-thumb" src="${/^data:image\//.test(p.thumbnail || '') ? p.thumbnail : ''}" alt="">
-                <div class="project-name">${escHtml(p.name)}</div>
+                <div class="project-name" title="${escHtml(p.name)}">${escHtml(p.name)}</div>
                 <div class="project-meta">${p.width}×${p.height} | ${dateStr}</div>
                 <div style="display:flex; gap:3px; margin-top:3px;" onclick="event.stopPropagation()">
+                    <button style="flex:1 1 0; min-width:0; padding:0 2px; font-size:11.5px; min-height:44px;" onclick="app.renameProject('${p.id}')" title="作品名を変更">名前</button>
                     <button style="flex:1 1 0; min-width:0; padding:0 2px; font-size:11.5px; min-height:44px;" onclick="app.exportCurrentProjectSingle('${p.id}')" title="この作品を編集用JSONファイルとして保存">書出</button>
                     <button style="flex:1 1 0; min-width:0; padding:0 2px; font-size:11.5px; min-height:44px;" onclick="app.duplicateProject('${p.id}')" title="この作品のコピーを作る">複製</button>
                     <button style="flex:1 1 0; min-width:0; padding:0 2px; font-size:11.5px; min-height:44px; color:var(--danger);" onclick="app.deleteProject('${p.id}')" title="この作品を削除する（元に戻せません）">削除</button>
