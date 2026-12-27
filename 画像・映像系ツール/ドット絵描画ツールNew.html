@@ -104,8 +104,8 @@
   --accent:48 138 242; --accent-hover:96 184 255; --accent-strong:31 111 209;
   --danger:#b42318;
   /* 透明部分の市松: 絵と混同しないよう淡いグレー2色の控えめな対比にする */
-  --checker-a:#f7fafc; --checker-b:#e2eaf3;
-  --grid-line:rgb(71 85 105/.42);
+  --checker-a:#f8fafc; --checker-b:#e9eff6;
+  --grid-line:rgb(71 85 105/.30);
   --edge:rgb(100 116 139/.28);
   --highlight:inset 0 1px 0 rgb(255 255 255/.68);
   --shadow-1:2px 4px 10px rgb(15 40 80/.10);
@@ -287,14 +287,15 @@ input[type="range"]::-moz-range-thumb{width:24px;height:24px;border:0;border-rad
   display:flex;justify-content:center;align-items:center;touch-action:none;
 }
 #canvasTransformLayer{position:absolute;top:0;left:0;transform-origin:0 0;pointer-events:none}
-/* 透明部分の背景。市松のマスはドットと混同しないよう、表示倍率によらず
-   画面上で16px固定にする（applyCanvasBackground が倍率で割り戻して指定）。
-   ここでの32pxはJS適用前の初期値（マス16px×2のタイル）。 */
+/* 透明部分の背景（市松・白・黒・単色）はアートボード自体には描かず、
+   背後の #checkerCanvas に画面座標系で描く。アートボードは表示倍率で
+   拡大されるため、そこに市松を描くと拡大・縮小のたびにマスが伸縮・
+   歪んでぐにゃぐにゃ見える。画面座標で描けばマスは常に一定の大きさ・
+   形で、ズームやパンでも歪まない（drawCanvasBackdrop 参照）。 */
+#checkerCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #canvasArtboard{
-  position:relative;pointer-events:auto;background-color:var(--checker-a);
+  position:relative;pointer-events:auto;background:transparent;
   box-shadow:0 0 0 1px rgb(100 116 139/.35),var(--shadow-2);
-  background-image:repeating-conic-gradient(var(--checker-b) 0 25%,var(--checker-a) 0 50%);
-  background-size:32px 32px;
 }
 #canvasBgColor{
   width:42px;height:42px;flex:none;padding:3px;border:0;border-radius:var(--radius);
@@ -536,6 +537,13 @@ details.group>summary{padding-right:4px}
 .workspace-viewport[data-tool="picker"]{cursor:copy}
 .workspace-viewport[data-tool="shift"]{cursor:move}
 .workspace-viewport[data-tool="pan"]{cursor:grab}
+/* ----- 表示の向き（回転・左右反転。絵自体は変えない） ----- */
+.orient-row button{flex:1 1 0;min-width:0;padding:0 2px;font-size:11.5px;white-space:nowrap}
+.orient-row button[aria-pressed="true"]{background:rgb(var(--accent)/.38);box-shadow:inset 0 0 0 1px rgb(var(--accent-strong));font-weight:700}
+#viewAngleLabel{font-weight:700;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;font-size:13px}
+#viewAngleInput{width:58px;text-align:center}
+#viewOrientQuick{font-variant-numeric:tabular-nums;color:rgb(var(--accent-strong));white-space:nowrap}
+html[data-theme="dark"] #viewOrientQuick{color:#9ec5ff}
 
 /* ----- パレット管理・最近使った色 ----- */
 .palette-actions{display:flex;gap:5px;flex-wrap:wrap}
@@ -562,8 +570,8 @@ html[data-theme="dark"]{
   --danger:#ff8a7a;
   /* ダークでも市松は控えめなグレー2色にし、白い板が浮かないようにする
      （黒いドットも沈まない程度には明るくしておく） */
-  --checker-a:#39465a; --checker-b:#2c3646;
-  --grid-line:rgb(203 213 225/.38);
+  --checker-a:#364356; --checker-b:#2d3849;
+  --grid-line:rgb(203 213 225/.27);
 }
 html[data-theme="dark"] body{background-color:#0d1626}
 html[data-theme="dark"] button{background:rgb(30 45 72/.78)}
@@ -842,7 +850,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
 
     <div class="row-group">
       <h2 class="section-label">表示</h2>
-      <label class="check-row"><input type="checkbox" id="gridToggle" checked onchange="document.getElementById('gridOverlay').style.display=this.checked?'block':'none'"><span>ピクセルグリッド</span></label>
+      <label class="check-row"><input type="checkbox" id="gridToggle" checked onchange="app.applyTransform()"><span>ピクセルグリッド</span></label>
       <div class="inline-row" title="透明部分の見え方だけを変えます。書き出しには含まれません">
         <label class="field-label" for="canvasBgSelect">透明部分</label>
         <select id="canvasBgSelect" style="flex:1;min-width:0" onchange="app.updateSetting('canvasBg',this.value)">
@@ -852,6 +860,21 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <option value="custom">単色</option>
         </select>
         <input type="color" id="canvasBgColor" value="#94a3b8" aria-label="透明部分の単色" title="単色表示の色" oninput="app.updateSetting('canvasBgColor',this.value)">
+      </div>
+      <div class="inline-row" title="絵自体は変えず、表示だけ回転・反転して描けます。保存・書き出しには反映されません">
+        <span class="field-label">向き（表示のみ）</span>
+        <span id="viewAngleLabel" style="flex:1">0°</span>
+      </div>
+      <div class="inline-row orient-row">
+        <button onclick="app.rotateView(-90)" title="表示を左へ90°回転（, キー。Shift+, で15°）" aria-label="表示を左へ90度回転"><svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4"/><polyline points="3 4 3 9 8 9"/></svg>90°</button>
+        <button onclick="app.rotateView(90)" title="表示を右へ90°回転（. キー。Shift+. で15°）" aria-label="表示を右へ90度回転"><svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><polyline points="21 4 21 9 16 9"/></svg>90°</button>
+        <button id="btnViewFlip" aria-pressed="false" onclick="app.toggleViewFlip()" title="表示を左右反転（Shift+F）。絵自体は反転しません">左右反転</button>
+        <button onclick="app.resetViewOrientation()" title="向きを0°・反転なしに戻す（0キー）">リセット</button>
+      </div>
+      <div class="inline-row">
+        <label class="field-label" for="viewAngleRange">角度</label>
+        <input type="range" id="viewAngleRange" min="-180" max="180" step="1" value="0" aria-label="表示の回転角度" oninput="app.setViewAngle(this.value)">
+        <input type="number" id="viewAngleInput" min="-180" max="180" step="1" value="0" aria-label="表示の回転角度（数値）" onchange="app.setViewAngle(this.value)"><span class="field-label">°</span>
       </div>
       <label class="check-row"><input type="checkbox" id="zoomSnap" checked onchange="app.updateSetting('zoomSnap',this.checked)"><span>ズームを整数倍に合わせる</span></label>
       <label class="check-row"><input type="checkbox" id="mirrorX" onchange="app.updateSetting('mirrorX',this.checked)"><span>左右対称に描く</span></label>
@@ -892,6 +915,8 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <dt>Enter / Esc</dt><dd>貼り付け・移動の確定／取消</dd>
           <dt>Ctrl+A / D</dt><dd>全選択・選択解除</dd>
           <dt>Delete</dt><dd>選択範囲を消去</dd>
+          <dt>, / .</dt><dd>表示を90°回転（Shift併用で15°）</dd>
+          <dt>Shift+F / 0</dt><dd>表示の左右反転／向きリセット</dd>
           <dt>Alt+クリック</dt><dd>スポイト（色を拾う）</dd>
           <dt>右ドラッグ</dt><dd>消しゴム</dd>
           <dt>Ctrl+S</dt><dd>今すぐ保存</dd>
@@ -934,6 +959,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
     <div class="selection-handle" data-handle="s" title="ドラッグで拡大縮小（Shift：縦横比固定／Alt：中心基準）"></div>
     <div class="selection-handle" data-handle="sw" title="ドラッグで拡大縮小（Shift：縦横比固定／Alt：中心基準）"></div>
     <div class="selection-handle" data-handle="w" title="ドラッグで拡大縮小（Shift：縦横比固定／Alt：中心基準）"></div>
+    <canvas id="checkerCanvas" aria-hidden="true"></canvas>
     <div id="canvasTransformLayer">
       <div id="canvasArtboard">
         <canvas id="drawingCanvas"></canvas>
@@ -950,6 +976,8 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
       <button class="quick-zoom-btn" onclick="app.setZoom(-1)" title="表示を縮小" aria-label="表示を縮小">−</button>
       <span id="zoomLabel">100%</span>
       <button class="quick-zoom-btn" onclick="app.setZoom(1)" title="表示を拡大" aria-label="表示を拡大">＋</button>
+      <span id="viewOrientQuick" hidden title="現在の表示の向き（保存・書き出しには反映されません）">0°</span>
+      <button onclick="app.rotateView(90)" title="表示を右へ90°回転（. キー）" aria-label="表示を右へ90度回転"><svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><polyline points="21 4 21 9 16 9"/></svg></button>
       <button onclick="app.resetView()" title="キャンバス全体が収まる表示に戻す" aria-label="全体表示"><svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3"/><path d="M16 4h3a1 1 0 0 1 1 1v3"/><path d="M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="2.6"/></svg></button>
     </div>
   </div>
@@ -1134,6 +1162,16 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
         <input type="file" id="backupLoader2" accept=".json" style="display:none" onchange="app.importBackupFile(this)">
         <button class="btn-primary" onclick="app.createNewProjectPrompt()">＋ 新規作成</button>
       </div>
+      <div class="inline-row" style="justify-content:flex-end">
+        <label class="field-label" for="gallerySort">並び替え</label>
+        <select id="gallerySort" onchange="app.setGallerySort(this.value)">
+          <option value="updatedDesc">更新日時（新しい順）</option>
+          <option value="updatedAsc">更新日時（古い順）</option>
+          <option value="nameAsc">名前順</option>
+          <option value="createdDesc">作成日時（新しい順）</option>
+          <option value="createdAsc">作成日時（古い順）</option>
+        </select>
+      </div>
       <div class="project-grid" id="projectGrid"></div>
     </div>
   </div>
@@ -1294,7 +1332,8 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <li>「サイズ変更（基準点つき）」でキャンバスの幅・高さを変えられます。幅・高さに上限はありません。一辺が2048pxを超える、または総ピクセル数が大きい場合は、動作が重くなる旨の警告が出ますが、続行すればそのまま作れます。基準点は、絵のどの位置を固定して広げる・縮めるかを決めるものです。縮めるとはみ出した部分は切り取られます。大きなキャンバスは「全体表示」で画面に収まる倍率まで縮小表示できます（絵そのものは縮小されません）。</li>
           <li>「レイヤーを左右反転」「レイヤーを上下反転」は、現在のレイヤー全体を反転します。選択範囲だけを反転したい場合は選択バーの反転ボタンを使ってください。</li>
           <li>「ピクセルグリッド」でドットの境界線の表示を切り替えます。</li>
-          <li>「透明部分」で、透明な場所の見え方を市松／白／黒／単色（任意の色）から選べます。市松のマスは表示倍率によらず画面上で一定の大きさなので、ドットそのものとは見分けられます。この背景は表示だけのもので、書き出しには含まれません（透明なまま書き出されます）。</li>
+          <li>「透明部分」で、透明な場所の見え方を市松／白／黒／単色（任意の色）から選べます。市松のマスは画面上で一定の大きさなので、拡大・縮小しても形が歪んだり波打ったりせず、ドットそのものとも見分けられます。この背景は表示だけのもので、書き出しには含まれません（透明なまま書き出されます）。</li>
+          <li>「向き（表示のみ）」で、絵自体を変えずに表示だけを回転（90°ボタン・角度スライダーで任意角度）・左右反転して描けます。回したままペン・消しゴム・選択・スポイトなどが使えます。保存・書き出しには向きは反映されません。<kbd>,</kbd>／<kbd>.</kbd>キーで90°（Shift併用で15°）、<kbd>Shift</kbd>+<kbd>F</kbd>で左右反転、<kbd>0</kbd>キーでリセットできます。</li>
           <li>テーマ（ライト／ダーク／システム）とUI不透明度は左パネルで変えられ、次回も保持されます。</li>
           <li>「全画面」はパネルを隠してキャンバスだけにします。「全体表示」はキャンバス全体が収まる倍率と位置に戻します。</li>
           <li>「白紙に戻す」は全コマ・全レイヤーを消して白紙にします。これは元に戻せません。必要な場合は先にバックアップを取ってください。</li>
@@ -1309,7 +1348,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <li>「今すぐ保存」は自動保存を待たずに保存します（<kbd>Ctrl</kbd>+<kbd>S</kbd>）。「保存に戻す」は最後に保存された状態に戻し、未保存の変更を捨てます。</li>
           <li>「この作品をJSONファイルに保存」は、コマとレイヤーを含む編集用ファイルとして保存します。作品一覧の「JSONを読み込む」や「ファイルを開く」で戻せます。</li>
           <li>「全作品バックアップ」は全作品を1つのJSONファイルにまとめます。「バックアップ復元」でそのファイルから作品を戻せます（既存の作品は消えず、追加されます）。</li>
-          <li>上部の作品名を押すと作品一覧が開きます。作品の切り替え、新規作成、名前変更、複製、削除、書き出しができます。削除した作品はバックアップがないと戻せません。</li>
+          <li>上部の作品名を押すと作品一覧が開きます。作品の切り替え、新規作成、名前変更、複製、削除、書き出しができます。削除した作品はバックアップがないと戻せません。一覧は更新日時・名前・作成日時で並び替えでき、設定は次回も保持されます。サイトを開くと、最後に開いていた作品が自動で開きます。</li>
           <li>作品名は、上部の鉛筆ボタン、右パネルの「作品名を変更」、作品一覧の各作品の「名前」ボタンから変えられます。名前は1〜80文字で、空にはできません。変更した名前は保存され、書き出しファイル名にも使われます。</li>
         </ul>
       </section>
@@ -1850,6 +1889,10 @@ class PixelApp {
         this.scale = 14.0;
         this.panX = 0;
         this.panY = 0;
+        // 表示の向き（回転・左右反転）。絵・保存・書き出しには影響しない
+        // 表示だけの状態なので、設定にも保存しない（開き直すと0°に戻る）
+        this.viewAngle = 0;
+        this.viewFlipX = false;
 
         this.isDrawing = false;
         this.isPlaying = false;
@@ -1905,8 +1948,7 @@ class PixelApp {
         this.dragPaletteIndex = null;
 
         // 設定（テーマ・UI不透明度・対称描画・透明部分の背景・パレット・最近使った色）
-        this.settings = { theme: 'light', uiOpacity: 0.34, zoomSnap: true, mirrorX: false, mirrorY: false, helpSeen: false, canvasBg: 'checker', canvasBgColor: '#94a3b8' };
-        this._canvasBgKey = '';
+        this.settings = { theme: 'light', uiOpacity: 0.34, zoomSnap: true, mirrorX: false, mirrorY: false, helpSeen: false, canvasBg: 'checker', canvasBgColor: '#94a3b8', gallerySort: 'updatedDesc', lastProjectId: null };
         this.recentColors = [];
         try {
             const saved = JSON.parse(localStorage.getItem('pixelArt_settings_v2') || '{}');
@@ -1933,6 +1975,9 @@ class PixelApp {
         this.selectionOverlay = document.getElementById('selectionOverlay');
         this.artboard = document.getElementById('canvasArtboard');
         this.transformLayer = document.getElementById('canvasTransformLayer');
+        this.checkerCanvas = document.getElementById('checkerCanvas');
+        this._checkerPattern = null;
+        this._checkerPatternKey = '';
         this.viewport = document.getElementById('viewport');
         this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
         this.selCtx = this.selectionOverlay.getContext('2d');
@@ -1973,7 +2018,7 @@ class PixelApp {
             }
         });
         const mq = window.matchMedia && matchMedia('(prefers-color-scheme: dark)');
-        if (mq && mq.addEventListener) mq.addEventListener('change', () => this.applyTheme());
+        if (mq && mq.addEventListener) mq.addEventListener('change', () => { this.applyTheme(); this.drawCanvasBackdrop(); });
     }
 
     // ===== [SEC:js-settings] 設定（テーマ・不透明度・対称・ズームスナップ） =====
@@ -2018,14 +2063,17 @@ class PixelApp {
             bgColor.value = this.settings.canvasBgColor;
             bgColor.disabled = this.settings.canvasBg !== 'custom';
         }
+        if (!['updatedDesc', 'updatedAsc', 'nameAsc', 'createdDesc', 'createdAsc'].includes(this.settings.gallerySort)) {
+            this.settings.gallerySort = 'updatedDesc';
+        }
+        const sortSel = document.getElementById('gallerySort');
+        if (sortSel) sortSel.value = this.settings.gallerySort;
     }
 
     /* 透明部分の背景表示（市松／白／黒／単色）。表示だけの設定で、
        レイヤーのピクセルや書き出しには一切影響しない。
-       市松はアートボード自体が scale 倍に拡大されるため、マスの大きさを
-       scale で割り戻して画面上で常に16pxに保つ。さらに境界がドットの
-       格子と重ならないよう、画面上で6pxぶん位相をずらす（倍率16倍で
-       マスとドットが同じ大きさになっても、境界がドットの途中を通る）。 */
+       背景そのものは drawCanvasBackdrop が画面座標系で描く。ここでは
+       設定値の正規化と、背景の明暗に合わせたグリッド線の色決めだけ行う。 */
     applyCanvasBackground() {
         if (!this.artboard) return;
         if (!['checker', 'white', 'black', 'custom'].includes(this.settings.canvasBg)) {
@@ -2034,35 +2082,83 @@ class PixelApp {
         if (!/^#[0-9a-f]{6}$/i.test(this.settings.canvasBgColor || '')) {
             this.settings.canvasBgColor = '#94a3b8';
         }
-        const scale = Math.max(this.scale || 1, 0.01);
-        const key = this.settings.canvasBg + '|' + this.settings.canvasBgColor + '|' + scale;
-        if (key === this._canvasBgKey) return;
-        this._canvasBgKey = key;
         const st = this.artboard.style;
         // グリッド線は背景の明暗に合わせて反対側の明るさにし、
         // 市松・単色のどちらでもドットの境界として判別できるようにする
-        const darkLine = 'rgb(71 85 105/.42)';
-        const lightLine = 'rgb(226 232 240/.45)';
+        const darkLine = 'rgb(71 85 105/.30)';
+        const lightLine = 'rgb(226 232 240/.32)';
         if (this.settings.canvasBg === 'checker') {
-            const tile = 32 / scale; // マス16px×2（画面上）
-            const off = 6 / scale;
-            st.backgroundColor = 'var(--checker-a)';
-            st.backgroundImage = 'repeating-conic-gradient(var(--checker-b) 0 25%, var(--checker-a) 0 50%)';
-            st.backgroundSize = tile + 'px ' + tile + 'px';
-            st.backgroundPosition = off + 'px ' + off + 'px';
             st.removeProperty('--grid-line'); // テーマ既定（ライト=濃い線／ダーク=淡い線）
         } else {
-            const color = this.settings.canvasBg === 'white' ? '#ffffff'
-                : this.settings.canvasBg === 'black' ? '#000000'
-                : this.settings.canvasBgColor;
-            st.backgroundColor = color;
-            st.backgroundImage = 'none';
-            st.backgroundSize = '';
-            st.backgroundPosition = '';
+            const color = this.canvasBackdropColor();
             const n = parseInt(color.slice(1), 16);
             const lum = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
             st.setProperty('--grid-line', lum > 0.55 ? darkLine : lightLine);
         }
+        this.drawCanvasBackdrop();
+    }
+
+    /* 単色表示（白／黒／任意色）の色 */
+    canvasBackdropColor() {
+        return this.settings.canvasBg === 'white' ? '#ffffff'
+            : this.settings.canvasBg === 'black' ? '#000000'
+            : this.settings.canvasBgColor;
+    }
+
+    /* 透明部分の背景を画面座標系で描く。
+       アートボード（表示倍率で拡大される要素）に市松を描くと、拡大・
+       縮小のたびにマスが伸縮して形がぐにゃぐにゃ変わって見えるため、
+       viewport 全面のキャンバスに画面上で一定サイズ（マス16px）の
+       市松を描き、キャンバスの外形（回転・反転込み）で切り抜く。
+       ズーム・パン・回転の最中もマスの大きさ・形・位置は画面に対して
+       固定で、切り抜きの窓だけが動く。 */
+    drawCanvasBackdrop() {
+        const c = this.checkerCanvas;
+        if (!c || !this.viewport) return;
+        const vw = this.viewport.clientWidth, vh = this.viewport.clientHeight;
+        if (!vw || !vh) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const W = Math.round(vw * dpr), H = Math.round(vh * dpr);
+        if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+        const ctx = c.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, vw, vh);
+        // キャンバスの四隅（画面座標）で切り抜く
+        const corners = [[0, 0], [this.width, 0], [this.width, this.height], [0, this.height]]
+            .map(([x, y]) => this.canvasToScreen(x, y));
+        ctx.beginPath();
+        corners.forEach((pt, i) => { if (i) ctx.lineTo(pt.x, pt.y); else ctx.moveTo(pt.x, pt.y); });
+        ctx.closePath();
+        ctx.save();
+        ctx.clip();
+        const xs = corners.map(pt => pt.x), ys = corners.map(pt => pt.y);
+        const x0 = Math.max(0, Math.floor(Math.min(...xs))), x1 = Math.min(vw, Math.ceil(Math.max(...xs)));
+        const y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(vh, Math.ceil(Math.max(...ys)));
+        if (this.settings.canvasBg === 'checker') {
+            ctx.fillStyle = this.checkerPattern(ctx);
+        } else {
+            ctx.fillStyle = this.canvasBackdropColor();
+        }
+        ctx.fillRect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
+        ctx.restore();
+    }
+
+    /* 画面上でマス16pxの市松パターン（テーマ色が変わったときだけ作り直す） */
+    checkerPattern(ctx) {
+        const style = getComputedStyle(document.documentElement);
+        const a = style.getPropertyValue('--checker-a').trim() || '#f8fafc';
+        const b = style.getPropertyValue('--checker-b').trim() || '#e9eff6';
+        const key = a + '|' + b;
+        if (key !== this._checkerPatternKey) {
+            const tile = document.createElement('canvas');
+            tile.width = 32; tile.height = 32;
+            const t = tile.getContext('2d');
+            t.fillStyle = a; t.fillRect(0, 0, 32, 32);
+            t.fillStyle = b; t.fillRect(0, 0, 16, 16); t.fillRect(16, 16, 16, 16);
+            this._checkerPattern = ctx.createPattern(tile, 'repeat');
+            this._checkerPatternKey = key;
+        }
+        return this._checkerPattern;
     }
 
     updateSetting(key, value) {
@@ -2344,11 +2440,15 @@ class PixelApp {
         if (this.projectListCache.length === 0) {
             this.firstRunCandidate = true;
             const id = this.uniqueProjectId();
-            this.projectListCache = [{ id, name: '作品 1', width: 32, height: 32, updatedAt: Date.now() }];
+            this.projectListCache = [{ id, name: '作品 1', width: 32, height: 32, createdAt: Date.now(), updatedAt: Date.now() }];
             this.saveProjectList(this.projectListCache);
             this.loadProject(id, true);
         } else {
-            this.loadProject(this.projectListCache[0].id);
+            // 最後に開いていた作品を自動で開く。削除済み等で無ければ先頭を開く
+            const lastId = this.settings.lastProjectId;
+            const startId = this.projectListCache.some(p => p.id === lastId)
+                ? lastId : this.projectListCache[0].id;
+            this.loadProject(startId);
         }
         this.setSaveStatus('', this.lastSavedAt ? '保存済み ' + this.formatTime(this.lastSavedAt) : '自動保存オン');
         this.checkStorageQuota();
@@ -2463,6 +2563,11 @@ class PixelApp {
 
     loadProject(id, isInitial = false) {
         this.currentProjectId = id;
+        // 次回起動時にこの作品を自動で開くため、最後に開いた作品として記録する
+        if (this.settings.lastProjectId !== id) {
+            this.settings.lastProjectId = id;
+            this.persistSettings();
+        }
         const meta = this.projectListCache.find(p => p.id === id);
         if (meta) {
             this.currentProjectName = meta.name;
@@ -2621,6 +2726,7 @@ class PixelApp {
             name: (meta && meta.name) ? String(meta.name) : 'インポート作品',
             width: projData.width || 32,
             height: projData.height || 32,
+            createdAt: (meta && Number.isFinite(meta.createdAt)) ? meta.createdAt : Date.now(),
             updatedAt: Date.now(),
             thumbnail: validThumbnail(meta && meta.thumbnail) || undefined
         };
@@ -2715,7 +2821,7 @@ class PixelApp {
         }
         await this.commitAndAutoSave();
         const id = this.uniqueProjectId();
-        this.projectListCache.unshift({ id, name, width: w, height: h, updatedAt: Date.now() });
+        this.projectListCache.unshift({ id, name, width: w, height: h, createdAt: Date.now(), updatedAt: Date.now() });
         await this.saveProjectList(this.projectListCache);
         document.getElementById('galleryModal').style.display = 'none';
         this.loadProject(id, true);
@@ -2756,15 +2862,42 @@ class PixelApp {
         const data = this.projectDataCache.get(id);
         if (!meta || !data) { uiNotify('複製できるデータがありません'); return; }
         const copyName = [...(meta.name + ' のコピー')].slice(0, 80).join('');
-        const newId = this.addImportedProject({ ...meta, name: copyName }, this.cloneData(data));
+        const newId = this.addImportedProject({ ...meta, name: copyName, createdAt: Date.now() }, this.cloneData(data));
         await this.saveProjectList(this.projectListCache);
         await this.persistKey('data_' + newId, this.projectDataCache.get(newId));
         uiNotify('作品を複製しました');
         this.openGalleryModal();
     }
 
-    openGalleryModal() {
+    /* ギャラリーの並び替え設定を保持して一覧を描き直す */
+    setGallerySort(value) {
+        this.settings.gallerySort = value;
+        this.applySettingsToUI();
+        this.persistSettings();
+        if (document.getElementById('galleryModal').style.display === 'flex') this.openGalleryModal();
+    }
+
+    /* 並び替え済みの作品一覧（元の保存順は変えない）。
+       createdAt のない旧作品は updatedAt を作成日時として扱う */
+    sortedProjectList() {
         const list = this.getProjectList();
+        const created = p => Number.isFinite(p.createdAt) ? p.createdAt : (p.updatedAt || 0);
+        const updated = p => p.updatedAt || 0;
+        const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ja', { numeric: true });
+        switch (this.settings.gallerySort) {
+            case 'updatedAsc': list.sort((a, b) => updated(a) - updated(b) || byName(a, b)); break;
+            case 'nameAsc': list.sort((a, b) => byName(a, b) || updated(b) - updated(a)); break;
+            case 'createdDesc': list.sort((a, b) => created(b) - created(a) || byName(a, b)); break;
+            case 'createdAsc': list.sort((a, b) => created(a) - created(b) || byName(a, b)); break;
+            default: list.sort((a, b) => updated(b) - updated(a) || byName(a, b)); break;
+        }
+        return list;
+    }
+
+    openGalleryModal() {
+        const sortSel = document.getElementById('gallerySort');
+        if (sortSel) sortSel.value = this.settings.gallerySort;
+        const list = this.sortedProjectList();
         const grid = document.getElementById('projectGrid');
         grid.innerHTML = '';
 
@@ -2772,10 +2905,11 @@ class PixelApp {
             const card = document.createElement('div');
             card.className = `project-card ${p.id === this.currentProjectId ? 'active' : ''}`;
             const dateStr = new Date(p.updatedAt).toLocaleDateString();
+            const createdStr = new Date(Number.isFinite(p.createdAt) ? p.createdAt : p.updatedAt).toLocaleDateString();
             card.innerHTML = `
                 <img class="project-thumb" src="${escHtml(validThumbnail(p.thumbnail))}" alt="">
                 <div class="project-name" title="${escHtml(p.name)}">${escHtml(p.name)}</div>
-                <div class="project-meta">${p.width}×${p.height} | ${dateStr}</div>
+                <div class="project-meta" title="作成: ${createdStr} / 更新: ${dateStr}">${p.width}×${p.height} | ${dateStr}</div>
                 <div style="display:flex; gap:3px; margin-top:3px;" onclick="event.stopPropagation()">
                     <button style="flex:1 1 0; min-width:0; padding:0 2px; font-size:11.5px; min-height:44px;" onclick="app.renameProject('${p.id}')" title="作品名を変更">名前</button>
                     <button style="flex:1 1 0; min-width:0; padding:0 2px; font-size:11.5px; min-height:44px;" onclick="app.exportCurrentProjectSingle('${p.id}')" title="この作品を編集用JSONファイルとして保存">書出</button>
@@ -2979,20 +3113,26 @@ class PixelApp {
             handles.forEach(h => { h.style.display = 'none'; });
             return;
         }
-        const left = this.panX + sel.x * this.scale;
-        const top = this.panY + sel.y * this.scale;
-        const w = sel.w * this.scale;
-        const h = sel.h * this.scale;
+        // ハンドル位置はドット座標から画面座標へ変換する（回転・反転追従）
         const pos = {
-            nw: [left, top], n: [left + w / 2, top], ne: [left + w, top],
-            e: [left + w, top + h / 2], se: [left + w, top + h],
-            s: [left + w / 2, top + h], sw: [left, top + h], w: [left, top + h / 2]
+            nw: [sel.x, sel.y], n: [sel.x + sel.w / 2, sel.y], ne: [sel.x + sel.w, sel.y],
+            e: [sel.x + sel.w, sel.y + sel.h / 2], se: [sel.x + sel.w, sel.y + sel.h],
+            s: [sel.x + sel.w / 2, sel.y + sel.h], sw: [sel.x, sel.y + sel.h], w: [sel.x, sel.y + sel.h / 2]
         };
+        // リサイズ方向のカーソルも表示の向きに合わせる
+        const dirVec = { nw: [-1, -1], n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0] };
+        const { cos, sin } = this.viewTrig();
         handles.forEach(el => {
-            const p = pos[el.dataset.handle];
+            const p = this.canvasToScreen(pos[el.dataset.handle][0], pos[el.dataset.handle][1]);
             el.style.display = 'block';
-            el.style.left = p[0] + 'px';
-            el.style.top = p[1] + 'px';
+            el.style.left = p.x + 'px';
+            el.style.top = p.y + 'px';
+            let [vx, vy] = dirVec[el.dataset.handle];
+            if (this.viewFlipX) vx = -vx;
+            const ang = ((Math.atan2(vx * sin + vy * cos, vx * cos - vy * sin) * 180 / Math.PI) % 180 + 180) % 180;
+            el.style.cursor = ang < 22.5 || ang >= 157.5 ? 'ew-resize'
+                : ang < 67.5 ? 'nwse-resize'
+                : ang < 112.5 ? 'ns-resize' : 'nesw-resize';
         });
     }
 
@@ -3120,8 +3260,10 @@ class PixelApp {
         const east = handle.includes('e');
         const north = handle === 'n' || handle === 'nw' || handle === 'ne';
         const south = handle === 's' || handle === 'sw' || handle === 'se';
-        const dx = (e.clientX - r.startClient.x) / this.scale;
-        const dy = (e.clientY - r.startClient.y) / this.scale;
+        // 画面上のドラッグ量を表示の向きに合わせてドット軸へ戻す
+        const delta = this.screenDeltaToCanvas(e.clientX - r.startClient.x, e.clientY - r.startClient.y);
+        const dx = delta.x;
+        const dy = delta.y;
         const alt = e.altKey;
         let w = r.start.w;
         let h = r.start.h;
@@ -3901,11 +4043,27 @@ class PixelApp {
                     const factor = currentDist / this.pinchStartDistance;
                     const newScale = this.snapScale(Math.min(Math.max(this.pinchStartScale * factor, 0.5), 100));
 
-                    const localMidX = (this.pinchStartMid.x - this.pinchStartPan.x) / this.pinchStartScale;
-                    const localMidY = (this.pinchStartMid.y - this.pinchStartPan.y) / this.pinchStartScale;
-
-                    this.panX = currentMid.x - localMidX * newScale;
-                    this.panY = currentMid.y - localMidY * newScale;
+                    // ピンチ開始時に中点の下にあったドットが、現在の中点の下に
+                    // 来るようパンを決める（表示回転・反転とviewport位置を考慮）
+                    const vpRect = this.viewport.getBoundingClientRect();
+                    const startMid = { x: this.pinchStartMid.x - vpRect.left, y: this.pinchStartMid.y - vpRect.top };
+                    const curMid = { x: currentMid.x - vpRect.left, y: currentMid.y - vpRect.top };
+                    const startCenter = {
+                        x: this.pinchStartPan.x + this.width * this.pinchStartScale / 2,
+                        y: this.pinchStartPan.y + this.height * this.pinchStartScale / 2
+                    };
+                    const d = this.screenDeltaToCanvas(
+                        startMid.x - startCenter.x, startMid.y - startCenter.y, this.pinchStartScale);
+                    const localX = this.width / 2 + d.x;
+                    const localY = this.height / 2 + d.y;
+                    const { cos, sin } = this.viewTrig();
+                    let vx = (localX - this.width / 2) * newScale;
+                    const vy = (localY - this.height / 2) * newScale;
+                    if (this.viewFlipX) vx = -vx;
+                    const centerX = curMid.x - (vx * cos - vy * sin);
+                    const centerY = curMid.y - (vx * sin + vy * cos);
+                    this.panX = centerX - this.width * newScale / 2;
+                    this.panY = centerY - this.height * newScale / 2;
                     this.scale = newScale;
 
                     this.applyTransform();
@@ -4136,10 +4294,12 @@ class PixelApp {
                 if (!this.floatingSelection) this.liftSelectionToFloating();
                 if (!this.floatingSelection) return;
                 const step = e.shiftKey ? 10 : 1;
-                if (e.key === 'ArrowLeft') this.moveFloatingBy(-step, 0);
-                else if (e.key === 'ArrowRight') this.moveFloatingBy(step, 0);
-                else if (e.key === 'ArrowUp') this.moveFloatingBy(0, -step);
-                else if (e.key === 'ArrowDown') this.moveFloatingBy(0, step);
+                // 矢印は画面上の方向として扱い、表示の向きに合わせてドット軸へ戻す
+                const scr = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+                const d = this.screenDeltaToCanvas(scr[0] * step * this.scale, scr[1] * step * this.scale);
+                const mx = Math.round(d.x), my = Math.round(d.y);
+                this.moveFloatingBy(mx === 0 && my === 0 ? scr[0] * step : mx,
+                                    mx === 0 && my === 0 ? scr[1] * step : my);
                 return;
             }
 
@@ -4152,6 +4312,14 @@ class PixelApp {
                 }
             }
             if (e.key === '?' && !e.ctrlKey && !e.metaKey) { this.openHelp(); return; }
+
+            // 表示の向き: , / . で90°回転（Shift併用で15°）、Shift+Fで左右反転、0でリセット
+            if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+                if (e.code === 'Comma') { this.rotateView(e.shiftKey ? -15 : -90); return; }
+                if (e.code === 'Period') { this.rotateView(e.shiftKey ? 15 : 90); return; }
+                if (e.code === 'KeyF' && e.shiftKey) { this.toggleViewFlip(); return; }
+                if (e.code === 'Digit0' || e.code === 'Numpad0') { this.resetViewOrientation(); return; }
+            }
 
             // ツール切り替えショートカット
             if (!e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -4250,11 +4418,15 @@ class PixelApp {
         const size = ['pen', 'eraser'].includes(this.tool)
             ? (parseInt(document.getElementById('toolSize').value) || 1) : 1;
         const off = Math.floor(size / 2);
+        const w = Math.max(2, size * this.scale);
+        // 枠の中心をドット座標から画面座標へ変換し、枠自体も表示角度に合わせる
+        const center = this.canvasToScreen(pos.x - off + size / 2, pos.y - off + size / 2);
         el.style.display = 'block';
-        el.style.left = (this.panX + (pos.x - off) * this.scale) + 'px';
-        el.style.top = (this.panY + (pos.y - off) * this.scale) + 'px';
-        el.style.width = Math.max(2, size * this.scale) + 'px';
-        el.style.height = Math.max(2, size * this.scale) + 'px';
+        el.style.left = (center.x - w / 2) + 'px';
+        el.style.top = (center.y - w / 2) + 'px';
+        el.style.width = w + 'px';
+        el.style.height = w + 'px';
+        el.style.transform = `rotate(${this.viewAngle}deg)`;
     }
 
     /* 選択範囲の中では「ドラッグで移動できる」ことが分かる移動カーソルにする */
@@ -4315,11 +4487,18 @@ class PixelApp {
 
     // ===== [SEC:js-drawing] 描画ツール/エンジン（ペン・図形・塗りつぶし・スポイト） =====
 
+    /* 画面座標 → ドット座標。表示回転・左右反転の逆変換を通すので、
+       回した状態でもペン・消しゴム・選択・スポイト等が正しいドットを指す */
     getPixelPos(clientX, clientY) {
-        const rect = this.artboard.getBoundingClientRect();
+        const rect = this.viewport.getBoundingClientRect();
+        const center = this.canvasToScreen(this.width / 2, this.height / 2);
+        const d = this.screenDeltaToCanvas(
+            clientX - rect.left - center.x,
+            clientY - rect.top - center.y
+        );
         return {
-            x: Math.floor((clientX - rect.left) / this.scale),
-            y: Math.floor((clientY - rect.top) / this.scale)
+            x: Math.floor(this.width / 2 + d.x + 1e-9),
+            y: Math.floor(this.height / 2 + d.y + 1e-9)
         };
     }
 
@@ -4591,7 +4770,100 @@ class PixelApp {
         this.updateFramePreview(this.currentFrameIndex);
     }
 
-    // ===== [SEC:js-viewport] 表示（ズーム・パン・全画面） =====
+    // ===== [SEC:js-viewport] 表示（ズーム・パン・向き・全画面） =====
+
+    /* ----- 表示の向き（回転・左右反転） -----
+       絵自体は変えず表示だけを回す。座標系は次の通り:
+         panX/panY … 回転していないときのキャンバス左上の画面位置
+                     （viewport内座標）。回転の中心はキャンバス中心で、
+                     中心の画面位置は pan + (width, height)*scale/2。
+         画面位置 = 中心 + R(viewAngle) * F(viewFlipX) * (ドット位置-中心ドット) * scale
+       保存・書き出しはドット座標のままなので向きの影響を受けない。 */
+    viewTrig() {
+        const rad = this.viewAngle * Math.PI / 180;
+        // 90°刻みで境界判定が浮動小数の誤差でずれないよう 0/±1 に寄せる
+        const snap = v => Math.abs(v) < 1e-10 ? 0 : Math.abs(Math.abs(v) - 1) < 1e-10 ? Math.sign(v) : v;
+        return { cos: snap(Math.cos(rad)), sin: snap(Math.sin(rad)) };
+    }
+
+    /* ドット座標 → viewport内画面座標 */
+    canvasToScreen(x, y) {
+        const { cos, sin } = this.viewTrig();
+        let dx = (x - this.width / 2) * this.scale;
+        const dy = (y - this.height / 2) * this.scale;
+        if (this.viewFlipX) dx = -dx;
+        return {
+            x: this.panX + this.width * this.scale / 2 + dx * cos - dy * sin,
+            y: this.panY + this.height * this.scale / 2 + dx * sin + dy * cos
+        };
+    }
+
+    /* 画面上の移動量 → ドット単位の移動量（選択ハンドル・矢印キー用） */
+    screenDeltaToCanvas(dx, dy, scaleOverride) {
+        const { cos, sin } = this.viewTrig();
+        const scale = scaleOverride || this.scale;
+        let lx = (dx * cos + dy * sin) / scale;
+        const ly = (-dx * sin + dy * cos) / scale;
+        if (this.viewFlipX) lx = -lx;
+        return { x: lx, y: ly };
+    }
+
+    /* 回転後の外接矩形の大きさ（ドット単位）。全体表示・画面内保持用 */
+    viewBoundsDots() {
+        const { cos, sin } = this.viewTrig();
+        return {
+            w: Math.abs(cos) * this.width + Math.abs(sin) * this.height,
+            h: Math.abs(sin) * this.width + Math.abs(cos) * this.height
+        };
+    }
+
+    normalizeViewAngle(deg) {
+        let a = Math.round(Number(deg) || 0) % 360;
+        if (a > 180) a -= 360;
+        if (a <= -180) a += 360;
+        return a;
+    }
+
+    setViewAngle(deg) {
+        this.viewAngle = this.normalizeViewAngle(deg);
+        this.syncViewOrientationUI();
+        this.applyTransform();
+    }
+
+    rotateView(delta) {
+        this.setViewAngle(this.viewAngle + delta);
+    }
+
+    toggleViewFlip() {
+        this.viewFlipX = !this.viewFlipX;
+        this.syncViewOrientationUI();
+        this.applyTransform();
+    }
+
+    resetViewOrientation() {
+        this.viewAngle = 0;
+        this.viewFlipX = false;
+        this.syncViewOrientationUI();
+        this.applyTransform();
+    }
+
+    /* 現在の向き表示（左パネル・クイックバー）と操作UIを状態に合わせる */
+    syncViewOrientationUI() {
+        const label = this.viewAngle + '°' + (this.viewFlipX ? '・左右反転' : '');
+        const angleLabel = document.getElementById('viewAngleLabel');
+        if (angleLabel) angleLabel.textContent = label;
+        const range = document.getElementById('viewAngleRange');
+        if (range && document.activeElement !== range) range.value = this.viewAngle;
+        const input = document.getElementById('viewAngleInput');
+        if (input && document.activeElement !== input) input.value = this.viewAngle;
+        const flipBtn = document.getElementById('btnViewFlip');
+        if (flipBtn) flipBtn.setAttribute('aria-pressed', String(this.viewFlipX));
+        const quick = document.getElementById('viewOrientQuick');
+        if (quick) {
+            quick.hidden = this.viewAngle === 0 && !this.viewFlipX;
+            quick.textContent = label;
+        }
+    }
 
     setupAspectObserver() {
         // リサイズ（回転・分割画面・ペイン開閉・ブレークポイント跨ぎ）では
@@ -4627,27 +4899,35 @@ class PixelApp {
     keepCanvasInView() {
         const vw = this.viewport.clientWidth, vh = this.viewport.clientHeight;
         if (vw <= 0 || vh <= 0) return;
-        const scaledW = this.width * this.scale, scaledH = this.height * this.scale;
+        // 回転後の外接矩形で判定する（中心基準）
+        const bounds = this.viewBoundsDots();
+        const scaledW = bounds.w * this.scale, scaledH = bounds.h * this.scale;
+        let cx = this.panX + this.width * this.scale / 2;
+        let cy = this.panY + this.height * this.scale / 2;
 
-        if (this.panX > vw - 10) this.panX = vw - 10;
-        if (this.panX + scaledW < 10) this.panX = 10 - scaledW;
-        if (this.panY > vh - 10) this.panY = vh - 10;
-        if (this.panY + scaledH < 10) this.panY = 10 - scaledH;
+        if (cx - scaledW / 2 > vw - 10) cx = vw - 10 + scaledW / 2;
+        if (cx + scaledW / 2 < 10) cx = 10 - scaledW / 2;
+        if (cy - scaledH / 2 > vh - 10) cy = vh - 10 + scaledH / 2;
+        if (cy + scaledH / 2 < 10) cy = 10 - scaledH / 2;
 
+        this.panX = cx - this.width * this.scale / 2;
+        this.panY = cy - this.height * this.scale / 2;
         this.applyTransform();
     }
 
     resetView() {
         const vw = this.viewport.clientWidth || 100;
         const vh = this.viewport.clientHeight || 100;
+        // 回転中は回転後の外接矩形が収まる倍率にする
+        const bounds = this.viewBoundsDots();
         const fitScale = Math.min(
-            Math.floor((vw * 0.82) / this.width),
-            Math.floor((vh * 0.82) / this.height),
+            Math.floor((vw * 0.82) / bounds.w),
+            Math.floor((vh * 0.82) / bounds.h),
             32
         );
         // 大きなキャンバスは50%未満まで縮小表示して全体を収める（絵そのものは原寸のまま）
         this.scale = fitScale >= 1 ? fitScale
-            : Math.max(0.01, Math.min((vw * 0.82) / this.width, (vh * 0.82) / this.height));
+            : Math.max(0.01, Math.min((vw * 0.82) / bounds.w, (vh * 0.82) / bounds.h));
         this.panX = Math.round((vw - this.width * this.scale) / 2);
         this.panY = Math.round((vh - this.height * this.scale) / 2);
         this.updateCanvasDisplay();
@@ -4707,15 +4987,24 @@ class PixelApp {
     }
 
     applyTransform() {
-        this.transformLayer.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.scale})`;
-        // 市松のマスを画面上16pxに保ち、グリッド線幅も画面上約1pxに保つ
-        // （どちらもアートボード座標系では倍率で割り戻した値になる）
-        this.applyCanvasBackground();
-        this.artboard.style.setProperty('--grid-line-w', (1 / Math.max(this.scale, 0.01)) + 'px');
+        // キャンバス中心を回転中心にして、表示だけ回転・左右反転する
+        const cx = this.panX + this.width * this.scale / 2;
+        const cy = this.panY + this.height * this.scale / 2;
+        const sx = this.viewFlipX ? -this.scale : this.scale;
+        this.transformLayer.style.transform =
+            `translate(${cx}px, ${cy}px) rotate(${this.viewAngle}deg) scale(${sx}, ${this.scale}) translate(${-this.width / 2}px, ${-this.height / 2}px)`;
+        // 透明部分の背景は画面座標系で描き直す（ズーム・パン・回転でも
+        // 市松のマスが歪まない）。グリッド線幅は画面上約0.9pxに保つ
+        // （アートボード座標系では倍率で割り戻す）
+        this.drawCanvasBackdrop();
+        this.artboard.style.setProperty('--grid-line-w', (0.9 / Math.max(this.scale, 0.01)) + 'px');
         const gridEl = document.getElementById('gridOverlay');
         const gridToggle = document.getElementById('gridToggle');
         if (gridEl && gridToggle) {
-            gridEl.style.display = (gridToggle.checked && this.scale >= 2) ? 'block' : 'none';
+            // 低倍率では線が密になってモアレになるため、倍率に応じて薄くする
+            const gridAlpha = Math.min(1, Math.max(0, (this.scale - 2.5) / 4.5));
+            gridEl.style.display = (gridToggle.checked && gridAlpha > 0) ? 'block' : 'none';
+            gridEl.style.opacity = String(gridAlpha);
         }
         this.resizeSelectionOverlay();
         // ズーム・パン・リサイズ・ペイン開閉でも、ブラシ枠と
