@@ -1209,7 +1209,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <option value="16">16倍</option>
         </select>
       </label>
-      <p class="hint">APNG・GIFの速さは、タイムラインのFPSに従います。未確定の貼り付け・移動は確定してから書き出します。</p>
+      <p class="hint">APNG・GIFの速さは、タイムラインのFPSに従います。未確定の貼り付け・移動は確定してから書き出します。PNG・APNGは色数に応じてパレット化するなど、すべての形式で同じ圧縮方式を使います。</p>
       <button class="btn-primary" onclick="app.exportProject()" style="width:100%">ダウンロード</button>
     </div>
   </div>
@@ -1400,7 +1400,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <dt>長押し（ペン・消しゴム中）</dt><dd>スポイト（色を拾う）</dd>
           <dt><kbd>?</kbd></dt><dd>このヘルプを開く</dd>
         </dl>
-        <p>Macでは <kbd>Ctrl</kbd> の代わりに <kbd>Command</kbd> でも操作できます。元に戻す履歴は最大50件まで保持されます。</p>
+        <p>Macでは <kbd>Ctrl</kbd> の代わりに <kbd>Command</kbd> でも操作できます。元に戻す履歴は作品ごとに分かれており、最大50件まで保持されます。作品を切り替えても、他の作品の内容が戻ることはありません。</p>
       </section>
 
       <section id="help-trouble">
@@ -1561,7 +1561,7 @@ async function uiForm(title, fields, okLabel) {
 <script>
 /* ============================================================
    [SEC:js-encoders] 書き出し用エンコーダ（すべて自前実装・外部ライブラリ不使用）
-   ZIP（無圧縮store）/ APNG / GIF(LZW) / ダウンロード補助。
+   ZIP（無圧縮store）/ PNG・APNG（自前DEFLATE）/ GIF(LZW) / ダウンロード補助。
    これにより単一HTMLファイルだけでオフライン書き出しが完結する。
    ============================================================ */
 /* ----- ダウンロード補助 ----- */
@@ -1574,11 +1574,6 @@ function downloadBlob(blob, filename) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-function canvasToBlob(canvas, type) {
-    return new Promise((resolve, reject) => {
-        canvas.toBlob(b => b ? resolve(b) : reject(new Error('画像の生成に失敗しました')), type || 'image/png');
-    });
 }
 /* ----- CRC32・ZIP（無圧縮store） ----- */
 const CRC32_TABLE = (() => {
@@ -1649,38 +1644,6 @@ async function makeZipBlob(files) {
     end.setUint32(16, offset, true);
     return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
 }
-async function zlibCompress(bytes) {
-    if (typeof CompressionStream !== 'undefined') {
-        try {
-            const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
-            return new Uint8Array(await new Response(stream).arrayBuffer());
-        } catch (e) { /* 非対応環境では無圧縮zlibへフォールバック */ }
-    }
-    // zlib形式のstoredブロック（無圧縮）を自前で組み立てる
-    const parts = [new Uint8Array([0x78, 0x01])];
-    let pos = 0;
-    do {
-        const len = Math.min(65535, bytes.length - pos);
-        const last = pos + len >= bytes.length ? 1 : 0;
-        const head = new Uint8Array(5);
-        head[0] = last;
-        head[1] = len & 0xFF; head[2] = (len >> 8) & 0xFF;
-        const nlen = (~len) & 0xFFFF;
-        head[3] = nlen & 0xFF; head[4] = (nlen >> 8) & 0xFF;
-        parts.push(head, bytes.subarray(pos, pos + len));
-        pos += len;
-    } while (pos < bytes.length);
-    let a = 1, b = 0;
-    for (let i = 0; i < bytes.length; i++) { a = (a + bytes[i]) % 65521; b = (b + a) % 65521; }
-    const adler = ((b << 16) | a) >>> 0;
-    parts.push(new Uint8Array([(adler >> 24) & 0xFF, (adler >> 16) & 0xFF, (adler >> 8) & 0xFF, adler & 0xFF]));
-    const total = parts.reduce((s, p) => s + p.length, 0);
-    const out = new Uint8Array(total);
-    let o = 0;
-    for (const p of parts) { out.set(p, o); o += p.length; }
-    return out;
-}
-/* ----- APNG ----- */
 function pngChunk(type, data) {
     const typeBytes = new TextEncoder().encode(type);
     const out = new Uint8Array(12 + data.length);
@@ -1691,20 +1654,490 @@ function pngChunk(type, data) {
     dv.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
     return out;
 }
-async function encodeApngBlob(canvases, delayMs) {
-    const W = canvases[0].width, H = canvases[0].height;
-    const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])];
+/* ----- PNG（自前エンコーダ・全経路共通） -----
+   単体PNG / ZIP内PNG / スプライトシート / APNG / サムネイル /
+   履歴・保存用レイヤー画像 / クリップボードのすべてをここへ通す。
+   ブラウザ任せ（canvas.toBlob / toDataURL）と混ぜると、カラータイプ・
+   フィルタ・圧縮方式が経路ごとにばらばらになるため使わない。
+   - カラータイプ判定: 256色以内はパレット（3、PLTE/tRNS付き）、
+     全ピクセル不透明ならRGB（2）、それ以外はRGBA（6）。bit depthは8。
+   - 透明ピクセル（alpha=0）はRGB=0に統一する。
+   - フィルタは行ごとに5種を試し、符号付きバイト絶対値和が最小のものを選ぶ。
+   - DEFLATEは自前実装（LZ77 + ハフマン）。動的ハフマン / 固定ハフマン /
+     無圧縮のうち最も小さくなる方式を毎回選ぶ。 */
+const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+
+/* 色数・透明度からカラータイプを決める（APNGでは全コマ分を渡して共通化する） */
+function pngAnalyzeFormat(rgbaList) {
+    const colorMap = new Map();
+    let allOpaque = true;
+    let overflow = false;
+    let lastKey = -1, lastCount = 0;
+    const flushRun = () => { if (lastKey >= 0) colorMap.set(lastKey, (colorMap.get(lastKey) || 0) + lastCount); };
+    for (const rgba of rgbaList) {
+        for (let i = 0; i < rgba.length; i += 4) {
+            const a = rgba[i + 3];
+            if (a !== 255) allOpaque = false;
+            if (overflow) continue;
+            // 透明ピクセルはRGBを0に揃えて1色として数える
+            const key = a === 0 ? 0 : ((rgba[i] << 24) | (rgba[i + 1] << 16) | (rgba[i + 2] << 8) | a) >>> 0;
+            if (key === lastKey) { lastCount++; continue; }
+            flushRun();
+            lastKey = key; lastCount = 1;
+            if (!colorMap.has(key) && colorMap.size >= 256) { overflow = true; lastKey = -1; lastCount = 0; }
+        }
+    }
+    flushRun();
+    if (!overflow) {
+        // よく使う色ほど小さいインデックスにし、フィルタ・圧縮を効かせる
+        const palette = [...colorMap.entries()].map(([key, count]) => ({ key, count }))
+            .sort((x, y) => y.count - x.count);
+        const indexMap = new Map(palette.map((p, idx) => [p.key, idx]));
+        return { colorType: 3, bpp: 1, palette, indexMap };
+    }
+    return allOpaque ? { colorType: 2, bpp: 3 } : { colorType: 6, bpp: 4 };
+}
+
+/* PLTE / tRNS チャンク（パレット形式のときだけ） */
+function pngPaletteChunks(format) {
+    if (format.colorType !== 3) return [];
+    const plte = new Uint8Array(format.palette.length * 3);
+    let lastAlpha = -1;
+    format.palette.forEach((p, idx) => {
+        plte[idx * 3] = (p.key >>> 24) & 255;
+        plte[idx * 3 + 1] = (p.key >>> 16) & 255;
+        plte[idx * 3 + 2] = (p.key >>> 8) & 255;
+        if ((p.key & 255) !== 255) lastAlpha = idx;
+    });
+    const chunks = [pngChunk('PLTE', plte)];
+    if (lastAlpha >= 0) {
+        const trns = new Uint8Array(lastAlpha + 1);
+        for (let i = 0; i <= lastAlpha; i++) trns[i] = format.palette[i].key & 255;
+        chunks.push(pngChunk('tRNS', trns));
+    }
+    return chunks;
+}
+
+function pngIhdrChunk(w, h, colorType) {
     const ihdr = new Uint8Array(13);
-    const ih = new DataView(ihdr.buffer);
-    ih.setUint32(0, W); ih.setUint32(4, H);
-    ihdr[8] = 8;  // bit depth
-    ihdr[9] = 6;  // RGBA
-    parts.push(pngChunk('IHDR', ihdr));
+    const dv = new DataView(ihdr.buffer);
+    dv.setUint32(0, w); dv.setUint32(4, h);
+    ihdr[8] = 8;          // bit depth
+    ihdr[9] = colorType;  // 2=RGB / 3=パレット / 6=RGBA
+    // 圧縮方式・フィルタ方式・インタレースはすべて0（標準）
+    return pngChunk('IHDR', ihdr);
+}
+
+/* 1行分のフィルタ適用とスコア（符号付きバイトの絶対値和。小さいほど圧縮が効く） */
+function pngFilterRow(filter, cur, prev, bpp, out, limit) {
+    let score = 0;
+    for (let x = 0; x < cur.length; x++) {
+        const left = x >= bpp ? cur[x - bpp] : 0;
+        const up = prev ? prev[x] : 0;
+        const upLeft = (prev && x >= bpp) ? prev[x - bpp] : 0;
+        let pred = 0;
+        if (filter === 1) pred = left;
+        else if (filter === 2) pred = up;
+        else if (filter === 3) pred = (left + up) >> 1;
+        else if (filter === 4) {
+            const p = left + up - upLeft;
+            const pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - upLeft);
+            pred = (pa <= pb && pa <= pc) ? left : (pb <= pc ? up : upLeft);
+        }
+        const v = (cur[x] - pred) & 255;
+        out[x] = v;
+        score += v < 128 ? v : 256 - v;
+        if (score >= limit) return score; // 既存の最良を超えたら打ち切る
+    }
+    return score;
+}
+
+/* RGBA列を、カラータイプ変換＋行ごとの適応フィルタ済みスキャンライン列にする */
+function pngFilteredRaw(rgba, w, h, format) {
+    const bpp = format.bpp;
+    const rowBytes = w * bpp;
+    const raw = new Uint8Array(h * (1 + rowBytes));
+    const cur = new Uint8Array(rowBytes);
+    let prev = null;
+    const prevBuf = new Uint8Array(rowBytes);
+    let lastKey = -1, lastIdx = 0;
+    const candidates = [new Uint8Array(rowBytes), new Uint8Array(rowBytes), new Uint8Array(rowBytes),
+                        new Uint8Array(rowBytes), new Uint8Array(rowBytes)];
+    for (let y = 0; y < h; y++) {
+        const src = y * w * 4;
+        if (format.colorType === 3) {
+            for (let x = 0; x < w; x++) {
+                const i = src + x * 4;
+                const a = rgba[i + 3];
+                const key = a === 0 ? 0 : ((rgba[i] << 24) | (rgba[i + 1] << 16) | (rgba[i + 2] << 8) | a) >>> 0;
+                if (key !== lastKey) { lastKey = key; lastIdx = format.indexMap.get(key); }
+                cur[x] = lastIdx;
+            }
+        } else if (format.colorType === 2) {
+            for (let x = 0, o = 0; x < w; x++, o += 3) {
+                const i = src + x * 4;
+                cur[o] = rgba[i]; cur[o + 1] = rgba[i + 1]; cur[o + 2] = rgba[i + 2];
+            }
+        } else {
+            for (let x = 0, o = 0; x < w; x++, o += 4) {
+                const i = src + x * 4;
+                if (rgba[i + 3] === 0) { cur[o] = 0; cur[o + 1] = 0; cur[o + 2] = 0; cur[o + 3] = 0; }
+                else { cur[o] = rgba[i]; cur[o + 1] = rgba[i + 1]; cur[o + 2] = rgba[i + 2]; cur[o + 3] = rgba[i + 3]; }
+            }
+        }
+        let bestFilter = 0, bestScore = Infinity;
+        for (let f = 0; f < 5; f++) {
+            const score = pngFilterRow(f, cur, prev, bpp, candidates[f], bestScore);
+            if (score < bestScore) { bestScore = score; bestFilter = f; }
+        }
+        const dst = y * (1 + rowBytes);
+        raw[dst] = bestFilter;
+        raw.set(candidates[bestFilter], dst + 1);
+        prevBuf.set(cur);
+        prev = prevBuf;
+    }
+    return raw;
+}
+
+/* ----- DEFLATE（zlib形式・自前実装） ----- */
+const DEFLATE_LEN_BASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+const DEFLATE_LEN_EXTRA = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+const DEFLATE_DIST_BASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+const DEFLATE_DIST_EXTRA = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+
+/* LZ77トークン化（ハッシュチェーン＋1文字先読みの遅延マッチ） */
+function deflateTokenize(bytes) {
+    const n = bytes.length;
+    const lit = [], litExtra = [], litExtraBits = [];
+    const dist = [], distExtra = [], distExtraBits = [];
+    const litFreq = new Uint32Array(288);
+    const distFreq = new Uint32Array(32);
+    let extraBitTotal = 0;
+    const pushLit = b => {
+        lit.push(b); litExtra.push(0); litExtraBits.push(0);
+        dist.push(-1); distExtra.push(0); distExtraBits.push(0);
+        litFreq[b]++;
+    };
+    const pushMatch = (len, d) => {
+        let li = 28;
+        while (li > 0 && DEFLATE_LEN_BASE[li] > len) li--;
+        lit.push(257 + li);
+        litExtra.push(len - DEFLATE_LEN_BASE[li]);
+        litExtraBits.push(DEFLATE_LEN_EXTRA[li]);
+        litFreq[257 + li]++;
+        let di = 29;
+        while (di > 0 && DEFLATE_DIST_BASE[di] > d) di--;
+        dist.push(di);
+        distExtra.push(d - DEFLATE_DIST_BASE[di]);
+        distExtraBits.push(DEFLATE_DIST_EXTRA[di]);
+        distFreq[di]++;
+        extraBitTotal += DEFLATE_LEN_EXTRA[li] + DEFLATE_DIST_EXTRA[di];
+    };
+    const HASH_SIZE = 1 << 15;
+    const head = new Int32Array(HASH_SIZE).fill(-1);
+    const prev = new Int32Array(n).fill(-1);
+    const hashAt = i => ((bytes[i] << 10) ^ (bytes[i + 1] << 5) ^ bytes[i + 2]) & (HASH_SIZE - 1);
+    const insert = i => {
+        if (i + 2 < n) { const h = hashAt(i); prev[i] = head[h]; head[h] = i; }
+    };
+    const findMatch = i => {
+        let bestLen = 0, bestDist = 0;
+        if (i + 2 >= n) return [0, 0];
+        const maxLen = Math.min(258, n - i);
+        let cand = head[hashAt(i)];
+        let chain = 0;
+        const maxChain = 32;
+        while (cand >= 0 && i - cand <= 32768 && chain < maxChain) {
+            if (bytes[cand + bestLen] === bytes[i + bestLen]) {
+                let len = 0;
+                while (len < maxLen && bytes[cand + len] === bytes[i + len]) len++;
+                if (len >= 3 && len > bestLen) {
+                    bestLen = len; bestDist = i - cand;
+                    if (len >= maxLen) break;
+                }
+            }
+            cand = prev[cand];
+            chain++;
+        }
+        return [bestLen, bestDist];
+    };
+    let i = 0;
+    while (i < n) {
+        const found = findMatch(i);
+        const len = found[0], d = found[1];
+        if (len >= 3 && len < 258 && i + 1 < n) {
+            insert(i);
+            if (findMatch(i + 1)[0] > len) { pushLit(bytes[i]); i++; continue; }
+            pushMatch(len, d);
+            const end = i + len;
+            for (let j = i + 1; j < end; j++) insert(j);
+            i = end;
+        } else if (len >= 3) {
+            pushMatch(len, d);
+            const end = i + len;
+            for (let j = i; j < end; j++) insert(j);
+            i = end;
+        } else {
+            pushLit(bytes[i]);
+            insert(i);
+            i++;
+        }
+    }
+    litFreq[256]++; // ブロック終端
+    return { lit, litExtra, litExtraBits, dist, distExtra, distExtraBits, litFreq, distFreq, extraBitTotal };
+}
+
+/* 長さ制限付きハフマン符号長（package-merge法） */
+function huffmanCodeLengths(freq, maxBits) {
+    const lengths = new Uint8Array(freq.length);
+    const leaves = [];
+    for (let s = 0; s < freq.length; s++) if (freq[s] > 0) leaves.push({ w: freq[s], syms: [s] });
+    if (leaves.length === 0) return lengths;
+    if (leaves.length === 1) { lengths[leaves[0].syms[0]] = 1; return lengths; }
+    leaves.sort((a, b) => a.w - b.w);
+    let list = leaves;
+    for (let iter = 0; iter < maxBits - 1; iter++) {
+        const packaged = [];
+        for (let j = 0; j + 1 < list.length; j += 2) {
+            packaged.push({ w: list[j].w + list[j + 1].w, syms: list[j].syms.concat(list[j + 1].syms) });
+        }
+        // パッケージ列と葉列を重み順にマージする
+        const merged = [];
+        let a = 0, b = 0;
+        while (a < packaged.length || b < leaves.length) {
+            if (b >= leaves.length || (a < packaged.length && packaged[a].w <= leaves[b].w)) merged.push(packaged[a++]);
+            else merged.push(leaves[b++]);
+        }
+        list = merged;
+    }
+    const take = 2 * leaves.length - 2;
+    for (let j = 0; j < take && j < list.length; j++) {
+        for (const s of list[j].syms) lengths[s]++;
+    }
+    return lengths;
+}
+
+/* 正準ハフマン符号（ビット反転済みで返す。DEFLATEは符号をMSBから書くため） */
+function canonicalCodes(lengths) {
+    const blCount = new Uint32Array(16);
+    for (const len of lengths) if (len) blCount[len]++;
+    const nextCode = new Uint32Array(16);
+    let code = 0;
+    for (let bits = 1; bits <= 15; bits++) {
+        code = (code + blCount[bits - 1]) << 1;
+        nextCode[bits] = code;
+    }
+    const codes = new Uint32Array(lengths.length);
+    for (let s = 0; s < lengths.length; s++) {
+        const len = lengths[s];
+        if (!len) continue;
+        const c = nextCode[len]++;
+        let rev = 0;
+        for (let b = 0; b < len; b++) rev = (rev << 1) | ((c >> b) & 1);
+        codes[s] = rev;
+    }
+    return codes;
+}
+
+function makeBitWriter() {
+    const bytes = [];
+    let bitBuf = 0, bitCnt = 0;
+    return {
+        write(value, bits) {
+            bitBuf |= value << bitCnt;
+            bitCnt += bits;
+            while (bitCnt >= 8) { bytes.push(bitBuf & 255); bitBuf >>= 8; bitCnt -= 8; }
+        },
+        align() {
+            if (bitCnt > 0) { bytes.push(bitBuf & 255); bitBuf = 0; bitCnt = 0; }
+        },
+        finish() {
+            this.align();
+            return new Uint8Array(bytes);
+        }
+    };
+}
+
+function deflateWriteTokens(writer, tokens, litLengths, distLengths) {
+    const litCodes = canonicalCodes(litLengths);
+    const distCodes = canonicalCodes(distLengths);
+    for (let t = 0; t < tokens.lit.length; t++) {
+        const sym = tokens.lit[t];
+        writer.write(litCodes[sym], litLengths[sym]);
+        if (tokens.litExtraBits[t]) writer.write(tokens.litExtra[t], tokens.litExtraBits[t]);
+        if (tokens.dist[t] >= 0) {
+            writer.write(distCodes[tokens.dist[t]], distLengths[tokens.dist[t]]);
+            if (tokens.distExtraBits[t]) writer.write(tokens.distExtra[t], tokens.distExtraBits[t]);
+        }
+    }
+    writer.write(litCodes[256], litLengths[256]);
+}
+
+/* 動的ハフマンのヘッダ（符号長列のRLE）を組み立てる */
+function deflateDynamicHeader(litLengths, distLengths) {
+    let hlit = 286;
+    while (hlit > 257 && litLengths[hlit - 1] === 0) hlit--;
+    let hdist = 30;
+    while (hdist > 1 && distLengths[hdist - 1] === 0) hdist--;
+    const seq = [];
+    for (let i = 0; i < hlit; i++) seq.push(litLengths[i]);
+    for (let i = 0; i < hdist; i++) seq.push(distLengths[i]);
+    // RLE: 0の連続は17/18、同じ値の連続は16で表す
+    const rle = []; // {sym, extra, extraBits}
+    let i = 0;
+    while (i < seq.length) {
+        const v = seq[i];
+        let run = 1;
+        while (i + run < seq.length && seq[i + run] === v) run++;
+        if (v === 0) {
+            let left = run;
+            while (left >= 11) { const take = Math.min(138, left); rle.push({ sym: 18, extra: take - 11, extraBits: 7 }); left -= take; }
+            if (left >= 3) { rle.push({ sym: 17, extra: left - 3, extraBits: 3 }); left = 0; }
+            while (left-- > 0) rle.push({ sym: 0, extra: 0, extraBits: 0 });
+        } else {
+            rle.push({ sym: v, extra: 0, extraBits: 0 });
+            let left = run - 1;
+            while (left >= 3) {
+                let take = Math.min(6, left);
+                if (left - take === 1 || left - take === 2) take = left - 3;
+                rle.push({ sym: 16, extra: take - 3, extraBits: 2 });
+                left -= take;
+            }
+            while (left-- > 0) rle.push({ sym: v, extra: 0, extraBits: 0 });
+        }
+        i += run;
+    }
+    const clFreq = new Uint32Array(19);
+    for (const r of rle) clFreq[r.sym]++;
+    // 符号が1種類だけだと不完全符号になるため、未使用符号を1つ足して完全符号にする
+    const usedCl = clFreq.filter(f => f > 0).length;
+    if (usedCl < 2) clFreq[clFreq[16] === 0 ? 16 : 17] = 1;
+    const clLengths = huffmanCodeLengths(clFreq, 7);
+    const order = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+    let hclen = 19;
+    while (hclen > 4 && clLengths[order[hclen - 1]] === 0) hclen--;
+    let headerBits = 3 + 5 + 5 + 4 + 3 * hclen;
+    for (const r of rle) headerBits += clLengths[r.sym] + r.extraBits;
+    return { hlit, hdist, hclen, order, rle, clLengths, headerBits };
+}
+
+/* zlib形式（2バイトヘッダ + DEFLATE + Adler32）へ圧縮する */
+function deflateZlib(bytes) {
+    const tokens = deflateTokenize(bytes);
+    // 距離符号が0〜1種類のときは未使用符号を足して完全符号にする
+    const usedDist = tokens.distFreq.filter(f => f > 0).length;
+    if (usedDist < 2) tokens.distFreq[tokens.distFreq[0] === 0 ? 0 : 1] += 1;
+    const litLengths = huffmanCodeLengths(tokens.litFreq, 15);
+    const distLengths = huffmanCodeLengths(tokens.distFreq, 15);
+    const header = deflateDynamicHeader(litLengths, distLengths);
+    const dataBits = (ll, dl) => {
+        let bits = tokens.extraBitTotal;
+        for (let s = 0; s < 288; s++) bits += tokens.litFreq[s] * ll[s];
+        for (let s = 0; s < 32; s++) bits += tokens.distFreq[s] * dl[s];
+        return bits;
+    };
+    const dynamicBits = header.headerBits + dataBits(litLengths, distLengths);
+    const fixedLit = new Uint8Array(288);
+    for (let s = 0; s < 288; s++) fixedLit[s] = s < 144 ? 8 : s < 256 ? 9 : s < 280 ? 7 : 8;
+    const fixedDist = new Uint8Array(32).fill(5);
+    const fixedBits = 3 + dataBits(fixedLit, fixedDist);
+    const storedBits = 8 * (bytes.length + 5 * Math.max(1, Math.ceil(bytes.length / 65535)));
+
+    const writer = makeBitWriter();
+    if (storedBits <= dynamicBits && storedBits <= fixedBits) {
+        // 無圧縮ブロック
+        let pos = 0;
+        do {
+            const len = Math.min(65535, bytes.length - pos);
+            writer.write(pos + len >= bytes.length ? 1 : 0, 1);
+            writer.write(0, 2);
+            writer.align();
+            const head = new Uint8Array(4);
+            head[0] = len & 255; head[1] = (len >> 8) & 255;
+            const nlen = (~len) & 0xFFFF;
+            head[2] = nlen & 255; head[3] = (nlen >> 8) & 255;
+            for (const b of head) writer.write(b, 8);
+            for (let j = 0; j < len; j++) writer.write(bytes[pos + j], 8);
+            pos += len;
+        } while (pos < bytes.length);
+    } else if (fixedBits <= dynamicBits) {
+        writer.write(1, 1);
+        writer.write(1, 2); // 固定ハフマン
+        deflateWriteTokens(writer, tokens, fixedLit, fixedDist);
+    } else {
+        writer.write(1, 1);
+        writer.write(2, 2); // 動的ハフマン
+        writer.write(header.hlit - 257, 5);
+        writer.write(header.hdist - 1, 5);
+        writer.write(header.hclen - 4, 4);
+        for (let i = 0; i < header.hclen; i++) writer.write(header.clLengths[header.order[i]], 3);
+        const clCodes = canonicalCodes(header.clLengths);
+        for (const r of header.rle) {
+            writer.write(clCodes[r.sym], header.clLengths[r.sym]);
+            if (r.extraBits) writer.write(r.extra, r.extraBits);
+        }
+        deflateWriteTokens(writer, tokens, litLengths, distLengths);
+    }
+    const body = writer.finish();
+    let a = 1, b = 0;
+    for (let i = 0; i < bytes.length; i++) { a = (a + bytes[i]) % 65521; b = (b + a) % 65521; }
+    const adler = ((b << 16) | a) >>> 0;
+    const out = new Uint8Array(2 + body.length + 4);
+    out[0] = 0x78; out[1] = 0x9C;
+    out.set(body, 2);
+    out[out.length - 4] = (adler >>> 24) & 255;
+    out[out.length - 3] = (adler >>> 16) & 255;
+    out[out.length - 2] = (adler >>> 8) & 255;
+    out[out.length - 1] = adler & 255;
+    return out;
+}
+
+/* ----- PNG本体 ----- */
+function canvasRgba(canvas) {
+    return canvas.getContext('2d', { willReadFrequently: true })
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+}
+
+function encodePngBytes(canvas) {
+    const w = canvas.width, h = canvas.height;
+    const rgba = canvasRgba(canvas);
+    const format = pngAnalyzeFormat([rgba]);
+    const parts = [PNG_SIGNATURE, pngIhdrChunk(w, h, format.colorType),
+                   ...pngPaletteChunks(format),
+                   pngChunk('IDAT', deflateZlib(pngFilteredRaw(rgba, w, h, format))),
+                   pngChunk('IEND', new Uint8Array(0))];
+    const total = parts.reduce((s, p) => s + p.length, 0);
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+}
+
+function encodePngBlob(canvas) {
+    return new Blob([encodePngBytes(canvas)], { type: 'image/png' });
+}
+
+function encodePngDataURL(canvas) {
+    const bytes = encodePngBytes(canvas);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 32768) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    }
+    return 'data:image/png;base64,' + btoa(bin);
+}
+
+/* ----- APNG（PNGと同じ判定・フィルタ・圧縮。カラータイプは全コマ共通） ----- */
+function encodeApngBlob(canvases, delayMs) {
+    const W = canvases[0].width, H = canvases[0].height;
+    const rgbaList = canvases.map(c => canvasRgba(c));
+    const format = pngAnalyzeFormat(rgbaList);
+    const parts = [PNG_SIGNATURE, pngIhdrChunk(W, H, format.colorType)];
     const actl = new Uint8Array(8);
     const ac = new DataView(actl.buffer);
     ac.setUint32(0, canvases.length);
     ac.setUint32(4, 0); // 無限ループ
     parts.push(pngChunk('acTL', actl));
+    parts.push(...pngPaletteChunks(format));
     let seq = 0;
     const delayNum = Math.max(1, Math.min(65535, Math.round(delayMs)));
     for (let i = 0; i < canvases.length; i++) {
@@ -1717,13 +2150,7 @@ async function encodeApngBlob(canvases, delayMs) {
         fctl[24] = 1; // dispose: 背景色（透明）に戻す
         fctl[25] = 0; // blend: 置換
         parts.push(pngChunk('fcTL', fctl));
-        const rgba = canvases[i].getContext('2d').getImageData(0, 0, W, H).data;
-        const raw = new Uint8Array(H * (1 + W * 4));
-        for (let y = 0; y < H; y++) {
-            raw[y * (1 + W * 4)] = 0; // filter: None
-            raw.set(rgba.subarray(y * W * 4, (y + 1) * W * 4), y * (1 + W * 4) + 1);
-        }
-        const compressed = await zlibCompress(raw);
+        const compressed = deflateZlib(pngFilteredRaw(rgbaList[i], W, H, format));
         if (i === 0) {
             parts.push(pngChunk('IDAT', compressed));
         } else {
@@ -1897,8 +2324,17 @@ class PixelApp {
         this.isDrawing = false;
         this.isPlaying = false;
         this.playTimer = null;
+        // Undo/Redo履歴は作品ごとに分離して保持する（historyByProject）。
+        // history / historyIndex は「今開いている作品」の履歴への参照で、
+        // 作品を切り替えるたびに stash/restore で入れ替える。他作品の
+        // スナップショットが混ざると、戻す操作で他作品の内容を現在の
+        // 作品へ適用・自動保存して上書きしてしまうため、混入は厳禁。
         this.history = [];
         this.historyIndex = -1;
+        this.historyByProject = new Map(); // projectId -> { history, historyIndex }
+        this.unsavedProjects = new Set(); // 自動保存がまだ済んでいない作品
+        this.autoSaveTimer = null;
+        this.autoSaveProjectId = null;
         this.lastPos = { x: 0, y: 0 };
 
         this.strokePoints = [];
@@ -2562,7 +2998,24 @@ class PixelApp {
     }
 
     loadProject(id, isInitial = false) {
+        const prevId = this.currentProjectId;
+        // 前の作品向けに予約された自動保存が、切替後の作品に対して
+        // 発火しないよう必ず取り消す（切替前の保存は呼び出し側の
+        // commitAndAutoSave が済ませている）
+        clearTimeout(this.autoSaveTimer);
+        this.autoSaveTimer = null;
+        this.autoSaveProjectId = null;
+        if (prevId && prevId !== id) {
+            // 前の作品の履歴はその作品専用として退避し、次の作品には
+            // その作品自身の履歴だけを復元する。削除済みの作品の履歴は捨てる
+            if (this.projectListCache.some(p => p.id === prevId)) this.stashCurrentHistory();
+            else this.historyByProject.delete(prevId);
+        } else if (prevId === id) {
+            // 同じ作品の再読込（「保存に戻す」等）は履歴も保存状態へ戻す
+            this.historyByProject.delete(id);
+        }
         this.currentProjectId = id;
+        this.restoreHistoryFor(id);
         // 次回起動時にこの作品を自動で開くため、最後に開いた作品として記録する
         if (this.settings.lastProjectId !== id) {
             this.settings.lastProjectId = id;
@@ -2584,7 +3037,31 @@ class PixelApp {
         const data = this.projectDataCache.get(id);
         if (data && !isInitial) {
             try {
-                this.loadHistory(this.validateProjectState(this.cloneData(data)), false);
+                const state = this.validateProjectState(this.cloneData(data));
+                // 保存キー（data_<id>）が正本。取込・複製等で旧作品のIDが
+                // データ内に残っていても、この作品のデータとして扱い直す
+                state.projectId = id;
+                const cur = this.history[this.historyIndex];
+                const hasOwnHistory = this.history.length > 0 && cur && cur.projectId === id &&
+                    this.history.every(st => st && st.projectId === id);
+                if (!hasOwnHistory) {
+                    // 初めて開く作品は、読み込んだ状態を履歴の起点にする。
+                    // これをしないと前の作品の履歴が残り、戻す操作で
+                    // 他作品の内容をこの作品へ上書きしてしまう
+                    this.history = [state];
+                    this.historyIndex = 0;
+                    this.stashCurrentHistory();
+                    this.loadHistory(state, false);
+                } else {
+                    // 同セッションで戻ってきた場合は、その作品の履歴と位置を
+                    // 維持し、表示も履歴の現在位置に合わせる（自動保存が
+                    // 済む前に切り替えていた場合、保存データより履歴が新しい）
+                    this.loadHistory(this.history[this.historyIndex], false);
+                    if (this.unsavedProjects.has(id)) {
+                        this.dirty = true;
+                        this.scheduleAutoSave(800);
+                    }
+                }
                 this.resetView();
                 this.refreshPalette();
                 return;
@@ -2606,7 +3083,7 @@ class PixelApp {
 
     makeThumbnail() {
         const max = 128;
-        if (this.width <= max && this.height <= max) return this.canvas.toDataURL();
+        if (this.width <= max && this.height <= max) return encodePngDataURL(this.canvas);
         const scale = max / Math.max(this.width, this.height);
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(this.width * scale));
@@ -2614,13 +3091,22 @@ class PixelApp {
         const x = c.getContext('2d');
         x.imageSmoothingEnabled = false;
         x.drawImage(this.canvas, 0, 0, c.width, c.height);
-        return c.toDataURL();
+        return encodePngDataURL(c);
     }
 
-    async autoSaveCurrentProject() {
+    async autoSaveCurrentProject(expectedId = null) {
         if (!this.storageReady || !this.currentProjectId || this.historyIndex < 0) return false;
         const id = this.currentProjectId;
+        // 予約時・呼び出し時の作品と今開いている作品が違う場合は保存しない。
+        // 切替直後に古い予約が発火して他作品を上書きするのを防ぐ
+        if (expectedId && expectedId !== id) return false;
         const currentData = this.history[this.historyIndex];
+        // 保存するスナップショット自体がこの作品のものでなければ絶対に保存しない
+        if (!currentData || currentData.projectId !== id) {
+            console.error('自動保存を中止: 履歴スナップショットの作品IDが現在の作品と一致しません',
+                currentData && currentData.projectId, id);
+            return false;
+        }
         const idx = this.projectListCache.findIndex(p => p.id === id);
         if (idx >= 0) {
             this.projectListCache[idx].updatedAt = Date.now();
@@ -2634,6 +3120,10 @@ class PixelApp {
         const okData = await this.setProjectData(id, currentData);
         const okList = await this.saveProjectList(this.projectListCache);
         if (okData && okList) {
+            const saved = this.historyByProject.get(id);
+            if (saved && saved.history[saved.historyIndex] === currentData) {
+                this.unsavedProjects.delete(id);
+            }
             if (this.currentProjectId === id && this.history[this.historyIndex] === currentData) {
                 this.dirty = false;
             }
@@ -2647,9 +3137,12 @@ class PixelApp {
 
     /* 未確定分を確定してから即時保存する（作品切替・書き出し・明示保存用） */
     async commitAndAutoSave() {
+        const id = this.currentProjectId;
         this.commitFloatingAndSave();
         clearTimeout(this.autoSaveTimer);
-        return this.autoSaveCurrentProject();
+        this.autoSaveTimer = null;
+        this.autoSaveProjectId = null;
+        return this.autoSaveCurrentProject(id);
     }
 
     async saveToStorage() {
@@ -2731,7 +3224,13 @@ class PixelApp {
             thumbnail: validThumbnail(meta && meta.thumbnail) || undefined
         };
         this.projectListCache.unshift(newMeta);
-        this.projectDataCache.set(newId, this.cloneData(projData));
+        // 取込・複製は新しい作品として扱う。元作品のIDがデータ内に
+        // 残っていると履歴・自動保存の照合で弾かれたり混同したりする
+        // ため、新しいIDへ付け替え、履歴も空から始める
+        const data = this.cloneData(projData);
+        data.projectId = newId;
+        this.projectDataCache.set(newId, data);
+        this.historyByProject.delete(newId);
         return newId;
     }
 
@@ -2918,8 +3417,12 @@ class PixelApp {
                 </div>
             `;
             card.onclick = async () => {
-                if (p.id !== this.currentProjectId) await this.commitAndAutoSave();
-                this.loadProject(p.id);
+                // 今開いている作品を選んだ場合は再読込しない（未保存分や
+                // 戻す履歴を失わないため）。別作品へ移る時だけ保存して切り替える
+                if (p.id !== this.currentProjectId) {
+                    await this.commitAndAutoSave();
+                    this.loadProject(p.id);
+                }
                 document.getElementById('galleryModal').style.display = 'none';
             };
             grid.appendChild(card);
@@ -2933,6 +3436,9 @@ class PixelApp {
         const targetMeta = this.projectListCache.find(p => p.id === id);
         if (!(await uiConfirm('作品「' + (targetMeta ? targetMeta.name : '') + '」を削除しますか？\n削除すると元に戻せません（バックアップがあれば復元できます）。', '削除する'))) return;
         this.projectListCache = this.projectListCache.filter(p => p.id !== id);
+        // 削除した作品の戻す履歴も一緒に捨て、他作品へ持ち込まない
+        this.discardHistoryFor(id);
+        this.unsavedProjects.delete(id);
         await this.saveProjectList(this.projectListCache);
         await this.deleteProjectData(id);
         // 移行前の旧localStorage側に残っていると復活してしまうため、明示削除時はそちらも消す
@@ -3468,14 +3974,12 @@ class PixelApp {
     writeClipboardToSystem(canvas) {
         this.systemClipboardWriteOk = false;
         if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined') return;
-        canvas.toBlob(blob => {
-            if (!blob) return;
-            try {
-                navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-                    .then(() => { this.systemClipboardWriteOk = true; })
-                    .catch(() => { this.systemClipboardWriteOk = false; });
-            } catch (e) { this.systemClipboardWriteOk = false; }
-        }, 'image/png');
+        try {
+            const blob = encodePngBlob(canvas);
+            navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+                .then(() => { this.systemClipboardWriteOk = true; })
+                .catch(() => { this.systemClipboardWriteOk = false; });
+        } catch (e) { this.systemClipboardWriteOk = false; }
     }
 
     clampPastePosition(w, h, x, y) {
@@ -5449,14 +5953,84 @@ class PixelApp {
     }
 
     // ===== [SEC:js-history] 履歴（Undo/Redo） =====
+    /* 履歴は作品ごとに分離する。各スナップショットには projectId を持たせ、
+       現在の作品と違うものは適用も自動保存もしない（多重の防御）。
+       以前は作品切替時に履歴が残り、戻す操作で他作品の内容を現在の
+       作品へ適用して自動保存で上書きしてしまう不具合があった。 */
+
+    /* 今開いている作品の履歴を作品専用の保管庫へ退避する */
+    stashCurrentHistory() {
+        if (!this.currentProjectId) return;
+        this.historyByProject.set(this.currentProjectId,
+            { history: this.history, historyIndex: this.historyIndex });
+    }
+
+    /* 指定作品自身の履歴だけを復元する（無ければ空から始める） */
+    restoreHistoryFor(id) {
+        const saved = this.historyByProject.get(id);
+        if (saved && Array.isArray(saved.history) &&
+            saved.history.every(st => st && st.projectId === id)) {
+            this.history = saved.history;
+            this.historyIndex = Math.min(saved.historyIndex, saved.history.length - 1);
+        } else {
+            if (saved) this.historyByProject.delete(id);
+            this.history = [];
+            this.historyIndex = -1;
+        }
+    }
+
+    /* 削除した作品の履歴を捨てる */
+    discardHistoryFor(id) {
+        this.historyByProject.delete(id);
+        if (id === this.currentProjectId) {
+            this.history = [];
+            this.historyIndex = -1;
+            clearTimeout(this.autoSaveTimer);
+            this.autoSaveTimer = null;
+            this.autoSaveProjectId = null;
+        }
+    }
+
+    /* 万一他作品のスナップショットが混ざっていたら、それだけを捨てて
+       この作品の最新状態へ戻す。混ざったものを適用することは決してしない */
+    purgeForeignHistory() {
+        console.error('他プロジェクトの履歴スナップショットを検出したため破棄しました');
+        const own = this.history.filter(st => st && st.projectId === this.currentProjectId);
+        this.history = own;
+        this.historyIndex = own.length - 1;
+        this.stashCurrentHistory();
+        uiNotify('戻す履歴に不整合があったため、この作品の履歴だけに整理しました');
+        if (own.length) this.loadHistory(own[own.length - 1]);
+    }
+
+    /* 自動保存の予約。予約した作品と発火時に開いている作品が違う場合は
+       保存しない（切替直後の発火で他作品を上書きしないため） */
+    scheduleAutoSave(delay) {
+        clearTimeout(this.autoSaveTimer);
+        const id = this.currentProjectId;
+        this.autoSaveProjectId = id;
+        this.autoSaveTimer = setTimeout(() => {
+            this.autoSaveTimer = null;
+            if (this.currentProjectId === id && this.autoSaveProjectId === id) {
+                this.autoSaveCurrentProject(id);
+            }
+        }, delay);
+    }
 
     saveHistory() {
         // 履歴に残す操作の前に浮いた内容を確定し、見た目と保存内容を一致させる
         if (this.floatingSelection) this.commitFloatingSelection();
+        // 他作品のスナップショットが混ざっていたら積み増さず、空から始める
+        if (this.history.some(st => !st || st.projectId !== this.currentProjectId)) {
+            console.error('他プロジェクトの履歴が混ざっていたため履歴をリセットしました');
+            this.history = [];
+            this.historyIndex = -1;
+        }
         if (this.historyIndex < this.history.length - 1) {
             this.history = this.history.slice(0, this.historyIndex + 1);
         }
         const state = {
+            projectId: this.currentProjectId,
             width: this.width,
             height: this.height,
             currentFrame: this.currentFrameIndex,
@@ -5465,7 +6039,7 @@ class PixelApp {
                 layers: f.layers.map(l => ({
                     name: l.name, visible: l.visible,
                     opacity: l.opacity == null ? 1 : l.opacity,
-                    data: l.canvas.toDataURL()
+                    data: encodePngDataURL(l.canvas)
                 }))
             }))
         };
@@ -5478,17 +6052,24 @@ class PixelApp {
             this.history.shift();
         }
         this.historyIndex = this.history.length - 1;
+        this.stashCurrentHistory();
+        if (this.currentProjectId) this.unsavedProjects.add(this.currentProjectId);
         this.dirty = true;
         if (this.storageReady) this.setSaveStatus('saving', '保存待ち…');
 
-        clearTimeout(this.autoSaveTimer);
-        this.autoSaveTimer = setTimeout(() => this.autoSaveCurrentProject(), 800);
+        this.scheduleAutoSave(800);
     }
 
     undo() {
         if (this.floatingSelection) { this.cancelFloating(); return; }
         if (this.historyIndex > 0) {
+            const target = this.history[this.historyIndex - 1];
+            if (!target || target.projectId !== this.currentProjectId) {
+                this.purgeForeignHistory();
+                return;
+            }
             this.historyIndex--;
+            this.stashCurrentHistory();
             this.loadHistory(this.history[this.historyIndex]);
         }
     }
@@ -5499,12 +6080,24 @@ class PixelApp {
             return;
         }
         if (this.historyIndex < this.history.length - 1) {
+            const target = this.history[this.historyIndex + 1];
+            if (!target || target.projectId !== this.currentProjectId) {
+                this.purgeForeignHistory();
+                return;
+            }
             this.historyIndex++;
+            this.stashCurrentHistory();
             this.loadHistory(this.history[this.historyIndex]);
         }
     }
 
     loadHistory(st, shouldSave = true) {
+        // 現在の作品のスナップショット以外は絶対に適用しない
+        if (!st || st.projectId !== this.currentProjectId) {
+            console.error('履歴の適用を中止: スナップショットの作品IDが現在の作品と一致しません',
+                st && st.projectId, this.currentProjectId);
+            return false;
+        }
         this.selection = null;
         this.floatingSelection = null;
         this.isDraggingSelection = false;
@@ -5513,6 +6106,8 @@ class PixelApp {
         this.height = st.height;
         this.currentFrameIndex = Math.min(st.currentFrame || 0, st.frames.length - 1);
 
+        const loadProjectId = this.currentProjectId;
+        const loadW = this.width, loadH = this.height;
         this.frames = st.frames.map(sf => {
             const layers = sf.layers.map(sl => {
                 const l = this.createLayer(sl.name);
@@ -5520,9 +6115,11 @@ class PixelApp {
                 l.opacity = sl.opacity == null ? 1 : Math.min(1, Math.max(0, sl.opacity));
                 const img = new Image();
                 img.onload = () => {
-                    l.ctx.clearRect(0, 0, this.width, this.height);
+                    // 読込完了までに作品が切り替わっていても、描画先は
+                    // このレイヤー自身だけにし、表示更新も今の作品の時だけ行う
+                    l.ctx.clearRect(0, 0, loadW, loadH);
                     l.ctx.drawImage(img, 0, 0);
-                    this.renderCanvas();
+                    if (this.currentProjectId === loadProjectId) this.renderCanvas();
                 };
                 // 外部URLを読み込まないよう、data:image 形式だけを受け付ける
                 if (typeof sl.data === 'string' && sl.data.startsWith('data:image/')) img.src = sl.data;
@@ -5538,10 +6135,11 @@ class PixelApp {
         this.updateCanvasDisplay();
         this.updateUI();
         if (shouldSave) {
+            if (this.currentProjectId) this.unsavedProjects.add(this.currentProjectId);
             this.dirty = true;
-            clearTimeout(this.autoSaveTimer);
-            this.autoSaveTimer = setTimeout(() => this.autoSaveCurrentProject(), 350);
+            this.scheduleAutoSave(350);
         }
+        return true;
     }
 
     /* ===== [SEC:js-frames] フレーム/アニメーション（コマの生成・複製・移動・削除） ===== */
@@ -6007,12 +6605,12 @@ class PixelApp {
             });
 
             if (fmt === 'png_single') {
-                downloadBlob(await canvasToBlob(renders[this.currentFrameIndex]), baseName + '.png');
+                downloadBlob(encodePngBlob(renders[this.currentFrameIndex]), baseName + '.png');
             } else if (fmt === 'zip_seq') {
                 // 連番画像 0始まり (frame_0.png, frame_1.png)
                 const files = [];
                 for (let i = 0; i < renders.length; i++) {
-                    files.push({ name: 'frame_' + i + '.png', data: await canvasToBlob(renders[i]) });
+                    files.push({ name: 'frame_' + i + '.png', data: encodePngBlob(renders[i]) });
                 }
                 downloadBlob(await makeZipBlob(files), baseName + '-frames.zip');
             } else if (fmt === 'spritesheet') {
@@ -6037,7 +6635,7 @@ class PixelApp {
                 });
                 xml += '</TextureAtlas>';
                 const zip = await makeZipBlob([
-                    { name: 'sheet.png', data: await canvasToBlob(sheet) },
+                    { name: 'sheet.png', data: encodePngBlob(sheet) },
                     { name: 'sheet.xml', data: xml }
                 ]);
                 downloadBlob(zip, baseName + '-spritesheet.zip');
