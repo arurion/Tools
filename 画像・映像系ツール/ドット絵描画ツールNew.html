@@ -200,6 +200,8 @@ button:disabled{opacity:.5;cursor:default}
 #exportProgressFill{height:100%;width:0;background:rgb(var(--accent-strong));border-radius:4px;transition:width .15s ease}
 .export-progress-row{display:flex;align-items:center;gap:8px}
 #exportProgressLabel{font-size:12px;color:var(--text-sub);flex:1;min-width:0}
+.export-size-info{font-size:12.5px;color:var(--text-sub);margin:0;padding:8px 10px;border-radius:var(--radius);background:rgb(255 255 255/.55);box-shadow:0 0 0 1px var(--edge);white-space:pre-wrap;overflow-wrap:anywhere}
+.export-size-info.is-large{color:var(--danger);font-weight:600;background:rgb(180 35 24/.08);box-shadow:0 0 0 1px rgb(180 35 24/.35)}
 
 /* 折りたたみグループ（ファイル / キャンバス / ショートカット） */
 details.group{border-top:1px solid var(--edge);padding-top:2px}
@@ -816,7 +818,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
       <svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6"/><circle cx="12" cy="16.9" r="0.7" fill="currentColor" stroke="none"/></svg>
       <span class="desktop-label">ヘルプ</span>
     </button>
-    <button class="btn-primary" onclick="document.getElementById('exportModal').style.display='flex'" title="PNG・GIFなど画像として書き出す">
+    <button class="btn-primary" onclick="app.openExport()" title="PNG・GIFなど画像として書き出す">
       <svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       <span class="desktop-label">書き出し</span>
     </button>
@@ -1194,7 +1196,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
     <div class="modal-body">
       <label class="row-group">
         <span class="field-label">フォーマット</span>
-        <select id="exportFormat" onchange="document.getElementById('sheetOptions').style.display = this.value === 'spritesheet' ? 'flex' : 'none'">
+        <select id="exportFormat" onchange="document.getElementById('sheetOptions').style.display = this.value === 'spritesheet' ? 'flex' : 'none'; app.updateExportSizeInfo()">
           <option value="png_single">現在のコマ（PNG）</option>
           <option value="zip_seq">連番PNG（ZIP／0始まり frame_0.png〜）</option>
           <option value="spritesheet">スプライトシート（PNG+XMLをZIPで）</option>
@@ -1203,13 +1205,13 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
         </select>
       </label>
       <div id="sheetOptions" style="display:none" class="inline-row">
-        <label class="field-label">列 <input type="number" id="sheetCols" value="4" min="1" style="width:64px"></label>
-        <label class="field-label">行 <input type="number" id="sheetRows" value="4" min="1" style="width:64px"></label>
+        <label class="field-label">列 <input type="number" id="sheetCols" value="4" min="1" style="width:64px" oninput="app.onSheetGridInput('cols')"></label>
+        <label class="field-label">行 <input type="number" id="sheetRows" value="1" min="1" style="width:64px" oninput="app.onSheetGridInput('rows')"></label>
       </div>
       <label class="row-group">
         <span class="field-label">拡大倍率（ドットを崩さず整数倍）</span>
-        <select id="exportScale">
-          <option value="1">等倍（1倍）</option>
+        <select id="exportScale" onchange="app.updateExportSizeInfo()">
+          <option value="1" selected>等倍（1倍）</option>
           <option value="2">2倍</option>
           <option value="4">4倍</option>
           <option value="8">8倍</option>
@@ -1224,6 +1226,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <option value="standard">標準（速い）</option>
         </select>
       </label>
+      <p class="export-size-info" id="exportSizeInfo" role="status"></p>
       <p class="hint">APNG・GIFの速さは、タイムラインのFPSに従います。未確定の貼り付け・移動は確定してから書き出します。PNG・APNGは色数に応じてパレット化するなど、すべての形式で同じ圧縮方式を使います。最大圧縮は大きな画像では少し時間がかかります。極限圧縮は最適な圧縮分割を探索するためさらに小さくなりますが、数秒〜数十秒かかることがあります（進捗表示が出て、途中でキャンセルできます）。圧縮レベルはGIFには影響しません。</p>
       <div class="export-progress" id="exportProgress" hidden>
         <div class="export-progress-track"><div id="exportProgressFill"></div></div>
@@ -1391,7 +1394,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
         <dl>
           <dt>現在のコマ（PNG）</dt><dd>今表示しているコマを1枚のPNG画像として保存します。</dd>
           <dt>連番PNG（ZIP）</dt><dd>全コマを frame_0.png、frame_1.png … という名前でZIPにまとめて保存します。</dd>
-          <dt>スプライトシート</dt><dd>全コマを格子状に並べたPNGと、位置を記録したXML（TextureAtlas形式）をZIPで保存します。列と行のマス数がコマ数以上になるよう指定してください。</dd>
+          <dt>スプライトシート</dt><dd>全コマを格子状に並べたPNGと、位置を記録したXML（TextureAtlas形式）をZIPで保存します。列（または行）を指定すると、もう一方はコマ数に合わせて自動で決まり、空マスは入りません。1コマだけの作品ではシートも1コマ分の大きさになります。書き出し画面には出力サイズとファイルサイズの目安が出て、大きな出力の場合は警告します。</dd>
           <dt>APNG</dt><dd>アニメーションPNGとして保存します。速さはタイムラインのFPSに従います。</dd>
           <dt>GIFアニメーション</dt><dd>GIFとして保存します。速さはFPSに従います。GIFは使える色数に制限があるため、色が多い絵では色が近似されます。</dd>
           <dt>PNG圧縮レベル</dt><dd>PNG・APNGはすべて同じ自前圧縮で書き出します。「最大圧縮」はパレット化・ビット深度削減・グレースケール化などの候補を全部試して最も小さいものを選ぶため、ファイルが小さくなります（絵は劣化しません）。「極限圧縮」はZopfli相当の最適化（最適な圧縮分割の探索・フィルタ全探索・パレット順序の最適化）で最大圧縮よりさらに小さくしますが、数秒〜数十秒かかることがあります。進捗が表示され、途中でキャンセルできます。大きな画像で時間が気になる場合は「標準」を選んでください。圧縮レベルはGIFには影響しません。</dd>
@@ -7328,6 +7331,89 @@ class PixelApp {
             document.getElementById('exportProgressLabel').textContent = 'キャンセル中…';
         }
     }
+    /* シートの列・行をコマ数に合わせて、空マスの行・列が出ない形へ寄せる。
+       既定の4×4のまま1コマを書き出すと空マス15個分の巨大シートになっていたため、
+       列はコマ数以下に、行はちょうど収まる数に切り詰める */
+    sheetLayout(frameCount, reqCols) {
+        const n = Math.max(1, frameCount | 0);
+        const cols = Math.min(n, Math.max(1, parseInt(reqCols, 10) || 1));
+        return { cols, rows: Math.ceil(n / cols) };
+    }
+    formatByteSize(bytes) {
+        if (bytes < 1024) return bytes + 'B';
+        const units = ['KB', 'MB', 'GB'];
+        let v = bytes / 1024, i = 0;
+        while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+        return (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10) + units[i];
+    }
+    /* 現在の書き出し設定での出力寸法・総ピクセル数・ファイルサイズ目安（圧縮前） */
+    exportSizeInfo() {
+        const fmt = document.getElementById('exportFormat').value;
+        const scale = Math.max(1, parseInt(document.getElementById('exportScale').value, 10) || 1);
+        const W = this.width * scale, H = this.height * scale;
+        const n = Math.max(1, this.frames.length);
+        let outW = W, outH = H, totalPixels = W * H, detail;
+        if (fmt === 'spritesheet') {
+            const reqCols = parseInt(document.getElementById('sheetCols').value, 10) || 1;
+            const reqRows = parseInt(document.getElementById('sheetRows').value, 10) || 1;
+            const layout = this.sheetLayout(n, reqCols);
+            outW = layout.cols * W; outH = layout.rows * H;
+            totalPixels = outW * outH;
+            detail = layout.cols + '列×' + layout.rows + '行・' + n + 'コマ、1コマ ' + W + '×' + H;
+            if (reqCols !== layout.cols || reqRows !== layout.rows) detail += '。空マスは除きます';
+        } else if (fmt === 'png_single') {
+            detail = '現在のコマ1枚';
+        } else {
+            totalPixels = W * H * n;
+            detail = n + 'コマ、1コマ ' + W + '×' + H;
+        }
+        return {
+            fmt, scale, W, H, n, outW, outH, totalPixels, detail,
+            rawBytes: totalPixels * (fmt === 'gif' ? 1 : 4),
+            large: this.isLargeSize(outW, outH, totalPixels)
+        };
+    }
+    updateExportSizeInfo() {
+        const el = document.getElementById('exportSizeInfo');
+        if (!el) return;
+        const info = this.exportSizeInfo();
+        let text = '出力サイズ: ' + info.outW + '×' + info.outH + 'px（' + info.detail +
+            '）／ファイルサイズ目安: 圧縮前 約' + this.formatByteSize(info.rawBytes) +
+            '（実際のファイルは通常これより小さくなります）';
+        if (info.large) {
+            text += '\n大きな出力です。書き出しに時間がかかり、メモリを多く使います。' +
+                '列・行や拡大倍率（現在' + info.scale + '倍）を見直してください。';
+        }
+        el.textContent = text;
+        el.classList.toggle('is-large', info.large);
+    }
+    /* 列を変えたら行を、行を変えたら列を、コマ数にちょうど合う数へ合わせる */
+    onSheetGridInput(which) {
+        const n = Math.max(1, this.frames.length);
+        const colsEl = document.getElementById('sheetCols');
+        const rowsEl = document.getElementById('sheetRows');
+        if (which === 'cols') {
+            const v = parseInt(colsEl.value, 10);
+            if (v >= 1) rowsEl.value = String(Math.ceil(n / Math.min(n, v)));
+        } else {
+            const v = parseInt(rowsEl.value, 10);
+            if (v >= 1) colsEl.value = String(Math.ceil(n / Math.min(n, v)));
+        }
+        this.updateExportSizeInfo();
+    }
+    openExport() {
+        // 既定値や前回の列・行が今のコマ数に合っていない場合に、
+        // 空マスでシートが膨らまないよう開く時点で寄せておく
+        const colsEl = document.getElementById('sheetCols');
+        const rowsEl = document.getElementById('sheetRows');
+        const layout = this.sheetLayout(this.frames.length, colsEl.value);
+        colsEl.value = String(layout.cols);
+        rowsEl.value = String(layout.rows);
+        document.getElementById('sheetOptions').style.display =
+            document.getElementById('exportFormat').value === 'spritesheet' ? 'flex' : 'none';
+        this.updateExportSizeInfo();
+        document.getElementById('exportModal').style.display = 'flex';
+    }
     async exportProject() {
         if (this._exporting) return;
         const fmt = document.getElementById('exportFormat').value;
@@ -7349,6 +7435,12 @@ class PixelApp {
         const progressFor = (base, span) => (fraction, label) =>
             this.setExportProgress(base + span * fraction, label);
         try {
+            // 異常に大きい出力は、重い処理に入る前にサイズを示して確認する
+            const sizeInfo = this.exportSizeInfo();
+            if (sizeInfo.large &&
+                !(await this.confirmLargeSize(sizeInfo.outW, sizeInfo.outH, '書き出し', sizeInfo.totalPixels))) {
+                return;
+            }
             if (extreme) {
                 progressEl.hidden = false;
                 downloadBtn.disabled = true;
@@ -7406,12 +7498,14 @@ class PixelApp {
                 }
                 downloadBlob(await makeZipBlob(files), baseName + '-frames.zip');
             } else if (fmt === 'spritesheet') {
-                const cols = Math.max(1, parseInt(document.getElementById('sheetCols').value) || 1);
-                const rows = Math.max(1, parseInt(document.getElementById('sheetRows').value) || 1);
-                if (cols * rows < renders.length) {
-                    uiNotify('マスの数が足りません（総コマ数 ' + renders.length + ' / 指定 ' + (cols * rows) + ' マス）');
-                    return;
-                }
+                // 空マスの行・列は作らない（1コマならシートも1コマ分）。
+                // 入力欄の値が古い・過大でも、ここで必ずコマ数に合わせて切り詰める
+                const layout = this.sheetLayout(renders.length,
+                    document.getElementById('sheetCols').value);
+                const cols = layout.cols, rows = layout.rows;
+                document.getElementById('sheetCols').value = String(cols);
+                document.getElementById('sheetRows').value = String(rows);
+                this.updateExportSizeInfo();
                 if (!this.canAllocateCanvas(cols * W, rows * H)) {
                     throw new Error('このブラウザではシート（' + (cols * W) + '×' + (rows * H) + '）を作れません。列・行や拡大倍率を見直してください。');
                 }
