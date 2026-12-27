@@ -103,6 +103,9 @@
   --text:#0f172a; --text-sub:#475569; --text-faint:#7c8aa0;
   --accent:48 138 242; --accent-hover:96 184 255; --accent-strong:31 111 209;
   --danger:#b42318;
+  /* 透明部分の市松: 絵と混同しないよう淡いグレー2色の控えめな対比にする */
+  --checker-a:#f7fafc; --checker-b:#e2eaf3;
+  --grid-line:rgb(71 85 105/.42);
   --edge:rgb(100 116 139/.28);
   --highlight:inset 0 1px 0 rgb(255 255 255/.68);
   --shadow-1:2px 4px 10px rgb(15 40 80/.10);
@@ -244,7 +247,7 @@ input[type="range"]::-moz-range-thumb{width:24px;height:24px;border:0;border-rad
 .color-preview-wrap{
   position:relative;width:48px;height:48px;flex:none;border-radius:var(--radius);overflow:hidden;
   box-shadow:0 0 0 1px var(--edge),var(--shadow-1);cursor:pointer;
-  background:repeating-conic-gradient(#e2e8f0 0 25%,#fff 0 50%) 0 0/14px 14px;
+  background:repeating-conic-gradient(var(--checker-b) 0 25%,var(--checker-a) 0 50%) 0 0/14px 14px;
 }
 #colorPicker{position:absolute;inset:-12px;width:72px;height:72px;cursor:pointer;border:0;background:transparent;padding:0}
 .color-preview-overlay{position:absolute;inset:0;pointer-events:none}
@@ -256,7 +259,7 @@ input[type="range"]::-moz-range-thumb{width:24px;height:24px;border:0;border-rad
 .palette-swatch{
   width:32px;height:32px;border-radius:3px;cursor:pointer;position:relative;flex:none;
   box-shadow:inset 0 0 0 1px rgb(15 23 42/.18);
-  background:repeating-conic-gradient(#e2e8f0 0 25%,#fff 0 50%) 0 0/10px 10px;
+  background:repeating-conic-gradient(var(--checker-b) 0 25%,var(--checker-a) 0 50%) 0 0/10px 10px;
 }
 .palette-swatch::after{content:'';position:absolute;inset:0;border-radius:3px;background-color:var(--swatch-color)}
 .palette-swatch.selected{box-shadow:0 0 0 2px rgb(var(--accent-strong));z-index:2}
@@ -284,16 +287,20 @@ input[type="range"]::-moz-range-thumb{width:24px;height:24px;border:0;border-rad
   display:flex;justify-content:center;align-items:center;touch-action:none;
 }
 #canvasTransformLayer{position:absolute;top:0;left:0;transform-origin:0 0;pointer-events:none}
+/* 透明部分の背景。市松のマスはドットと混同しないよう、表示倍率によらず
+   画面上で16px固定にする（applyCanvasBackground が倍率で割り戻して指定）。
+   ここでの32pxはJS適用前の初期値（マス16px×2のタイル）。 */
 #canvasArtboard{
-  position:relative;pointer-events:auto;background-color:#fff;
+  position:relative;pointer-events:auto;background-color:var(--checker-a);
   box-shadow:0 0 0 1px rgb(100 116 139/.35),var(--shadow-2);
-  background-image:
-    linear-gradient(45deg,#e2e8f0 25%,transparent 25%),
-    linear-gradient(-45deg,#e2e8f0 25%,transparent 25%),
-    linear-gradient(45deg,transparent 75%,#e2e8f0 75%),
-    linear-gradient(-45deg,transparent 75%,#e2e8f0 75%);
-  background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;
+  background-image:repeating-conic-gradient(var(--checker-b) 0 25%,var(--checker-a) 0 50%);
+  background-size:32px 32px;
 }
+#canvasBgColor{
+  width:42px;height:42px;flex:none;padding:3px;border:0;border-radius:var(--radius);
+  background:rgb(255 255 255/.88);box-shadow:inset 0 0 0 1px var(--edge);cursor:pointer;
+}
+#canvasBgColor:disabled{opacity:.38;cursor:default}
 #drawingCanvas{position:absolute;top:0;left:0;width:100%;height:100%;image-rendering:pixelated;display:block}
 #selectionOverlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}
 .selection-floating-bar{
@@ -366,7 +373,7 @@ html[data-theme="dark"] .selection-hint{color:#9ec5ff}
 .frame-preview{
   width:62px;height:62px;flex:none;position:relative;cursor:pointer;
   display:flex;justify-content:center;align-items:center;border-radius:var(--radius);
-  background:repeating-conic-gradient(#eef2f7 0 25%,#fff 0 50%) 0 0/12px 12px;
+  background:repeating-conic-gradient(var(--checker-b) 0 25%,var(--checker-a) 0 50%) 0 0/12px 12px;
   box-shadow:inset 0 0 0 1px var(--edge),var(--shadow-1);
 }
 .frame-preview.active{box-shadow:inset 0 0 0 2px rgb(var(--accent-strong)),var(--shadow-1)}
@@ -405,7 +412,7 @@ html[data-theme="dark"] .selection-hint{color:#9ec5ff}
   background:rgb(255 255 255/.78);box-shadow:var(--highlight),0 0 0 1px var(--edge);
 }
 .project-card.active{box-shadow:inset 3px 0 0 rgb(var(--accent)),0 0 0 2px rgb(var(--accent-strong));background:rgb(var(--accent)/.18)}
-.project-thumb{width:100%;aspect-ratio:1;object-fit:contain;image-rendering:pixelated;border-radius:3px;background:repeating-conic-gradient(#eef2f7 0 25%,#fff 0 50%) 0 0/12px 12px}
+.project-thumb{width:100%;aspect-ratio:1;object-fit:contain;image-rendering:pixelated;border-radius:3px;background:repeating-conic-gradient(var(--checker-b) 0 25%,var(--checker-a) 0 50%) 0 0/12px 12px}
 .project-name{font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .project-meta{font-size:11.5px;color:var(--text-sub)}
 .project-card button{min-height:var(--tap);font-size:12px}
@@ -505,11 +512,13 @@ body.mode-fullscreen .fullscreen-btn-pill{display:inline-flex}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
 button.wide{white-space:normal;text-align:left;line-height:1.35;padding-top:6px;padding-bottom:6px}
 details.group>summary{padding-right:4px}
-#canvasArtboard{background-size:2px 2px;background-position:0 0,0 1px,1px -1px,-1px 0}
 .timeline-controls .inline-row{flex:none}
 
+/* ピクセルグリッド: 線幅は画面上で約1pxになるよう applyTransform が
+   --grid-line-w（キャンバス座標系の値）を更新する。色は背景表示に合わせて
+   applyCanvasBackground が --grid-line を差し替える（市松時はテーマ既定）。 */
 #gridOverlay{position:absolute;inset:0;pointer-events:none;
-  background-image:linear-gradient(to right,rgb(100 116 139/.4) .07px,transparent .07px),linear-gradient(to bottom,rgb(100 116 139/.4) .07px,transparent .07px);
+  background-image:linear-gradient(to right,var(--grid-line) var(--grid-line-w,.07px),transparent var(--grid-line-w,.07px)),linear-gradient(to bottom,var(--grid-line) var(--grid-line-w,.07px),transparent var(--grid-line-w,.07px));
   background-size:1px 1px}
 
 /* ----- 保存状態表示 ----- */
@@ -551,6 +560,10 @@ html[data-theme="dark"]{
   --shadow-1:2px 4px 10px rgb(0 0 0/.35);
   --shadow-2:4px 10px 24px rgb(0 0 0/.45);
   --danger:#ff8a7a;
+  /* ダークでも市松は控えめなグレー2色にし、白い板が浮かないようにする
+     （黒いドットも沈まない程度には明るくしておく） */
+  --checker-a:#39465a; --checker-b:#2c3646;
+  --grid-line:rgb(203 213 225/.38);
 }
 html[data-theme="dark"] body{background-color:#0d1626}
 html[data-theme="dark"] button{background:rgb(30 45 72/.78)}
@@ -558,6 +571,7 @@ html[data-theme="dark"] button.btn-primary{background:rgb(var(--accent-strong));
 html[data-theme="dark"] .tool-btn{background:rgb(30 45 72/.6)}
 html[data-theme="dark"] input[type="number"],html[data-theme="dark"] input[type="text"],
 html[data-theme="dark"] select{background:rgb(16 26 44/.92)}
+html[data-theme="dark"] #canvasBgColor{background:rgb(16 26 44/.92)}
 html[data-theme="dark"] #paletteContainer,html[data-theme="dark"] .layer-list{background:rgb(16 26 44/.55)}
 html[data-theme="dark"] .project-card{background:rgb(24 38 62/.85)}
 html[data-theme="dark"] .modal-window{background-image:linear-gradient(rgb(10 18 34/.45),rgb(10 18 34/.45))}
@@ -829,6 +843,16 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
     <div class="row-group">
       <h2 class="section-label">表示</h2>
       <label class="check-row"><input type="checkbox" id="gridToggle" checked onchange="document.getElementById('gridOverlay').style.display=this.checked?'block':'none'"><span>ピクセルグリッド</span></label>
+      <div class="inline-row" title="透明部分の見え方だけを変えます。書き出しには含まれません">
+        <label class="field-label" for="canvasBgSelect">透明部分</label>
+        <select id="canvasBgSelect" style="flex:1;min-width:0" onchange="app.updateSetting('canvasBg',this.value)">
+          <option value="checker">市松</option>
+          <option value="white">白</option>
+          <option value="black">黒</option>
+          <option value="custom">単色</option>
+        </select>
+        <input type="color" id="canvasBgColor" value="#94a3b8" aria-label="透明部分の単色" title="単色表示の色" oninput="app.updateSetting('canvasBgColor',this.value)">
+      </div>
       <label class="check-row"><input type="checkbox" id="zoomSnap" checked onchange="app.updateSetting('zoomSnap',this.checked)"><span>ズームを整数倍に合わせる</span></label>
       <label class="check-row"><input type="checkbox" id="mirrorX" onchange="app.updateSetting('mirrorX',this.checked)"><span>左右対称に描く</span></label>
       <label class="check-row"><input type="checkbox" id="mirrorY" onchange="app.updateSetting('mirrorY',this.checked)"><span>上下対称に描く</span></label>
@@ -1270,6 +1294,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <li>「サイズ変更（基準点つき）」でキャンバスの幅・高さを変えられます。幅・高さに上限はありません。一辺が2048pxを超える、または総ピクセル数が大きい場合は、動作が重くなる旨の警告が出ますが、続行すればそのまま作れます。基準点は、絵のどの位置を固定して広げる・縮めるかを決めるものです。縮めるとはみ出した部分は切り取られます。大きなキャンバスは「全体表示」で画面に収まる倍率まで縮小表示できます（絵そのものは縮小されません）。</li>
           <li>「レイヤーを左右反転」「レイヤーを上下反転」は、現在のレイヤー全体を反転します。選択範囲だけを反転したい場合は選択バーの反転ボタンを使ってください。</li>
           <li>「ピクセルグリッド」でドットの境界線の表示を切り替えます。</li>
+          <li>「透明部分」で、透明な場所の見え方を市松／白／黒／単色（任意の色）から選べます。市松のマスは表示倍率によらず画面上で一定の大きさなので、ドットそのものとは見分けられます。この背景は表示だけのもので、書き出しには含まれません（透明なまま書き出されます）。</li>
           <li>テーマ（ライト／ダーク／システム）とUI不透明度は左パネルで変えられ、次回も保持されます。</li>
           <li>「全画面」はパネルを隠してキャンバスだけにします。「全体表示」はキャンバス全体が収まる倍率と位置に戻します。</li>
           <li>「白紙に戻す」は全コマ・全レイヤーを消して白紙にします。これは元に戻せません。必要な場合は先にバックアップを取ってください。</li>
@@ -1873,8 +1898,9 @@ class PixelApp {
         this.dragFrameIndex = null;
         this.dragPaletteIndex = null;
 
-        // 設定（テーマ・UI不透明度・対称描画・パレット・最近使った色）
-        this.settings = { theme: 'light', uiOpacity: 0.34, zoomSnap: true, mirrorX: false, mirrorY: false, helpSeen: false };
+        // 設定（テーマ・UI不透明度・対称描画・透明部分の背景・パレット・最近使った色）
+        this.settings = { theme: 'light', uiOpacity: 0.34, zoomSnap: true, mirrorX: false, mirrorY: false, helpSeen: false, canvasBg: 'checker', canvasBgColor: '#94a3b8' };
+        this._canvasBgKey = '';
         this.recentColors = [];
         try {
             const saved = JSON.parse(localStorage.getItem('pixelArt_settings_v2') || '{}');
@@ -1977,6 +2003,60 @@ class PixelApp {
         if (mx) mx.checked = !!this.settings.mirrorX;
         const my = document.getElementById('mirrorY');
         if (my) my.checked = !!this.settings.mirrorY;
+        // 先に背景を適用して設定値を正規化してから、UI側へ反映する
+        this.applyCanvasBackground();
+        const bgSel = document.getElementById('canvasBgSelect');
+        if (bgSel) bgSel.value = this.settings.canvasBg;
+        const bgColor = document.getElementById('canvasBgColor');
+        if (bgColor) {
+            bgColor.value = this.settings.canvasBgColor;
+            bgColor.disabled = this.settings.canvasBg !== 'custom';
+        }
+    }
+
+    /* 透明部分の背景表示（市松／白／黒／単色）。表示だけの設定で、
+       レイヤーのピクセルや書き出しには一切影響しない。
+       市松はアートボード自体が scale 倍に拡大されるため、マスの大きさを
+       scale で割り戻して画面上で常に16pxに保つ。さらに境界がドットの
+       格子と重ならないよう、画面上で6pxぶん位相をずらす（倍率16倍で
+       マスとドットが同じ大きさになっても、境界がドットの途中を通る）。 */
+    applyCanvasBackground() {
+        if (!this.artboard) return;
+        if (!['checker', 'white', 'black', 'custom'].includes(this.settings.canvasBg)) {
+            this.settings.canvasBg = 'checker';
+        }
+        if (!/^#[0-9a-f]{6}$/i.test(this.settings.canvasBgColor || '')) {
+            this.settings.canvasBgColor = '#94a3b8';
+        }
+        const scale = Math.max(this.scale || 1, 0.01);
+        const key = this.settings.canvasBg + '|' + this.settings.canvasBgColor + '|' + scale;
+        if (key === this._canvasBgKey) return;
+        this._canvasBgKey = key;
+        const st = this.artboard.style;
+        // グリッド線は背景の明暗に合わせて反対側の明るさにし、
+        // 市松・単色のどちらでもドットの境界として判別できるようにする
+        const darkLine = 'rgb(71 85 105/.42)';
+        const lightLine = 'rgb(226 232 240/.45)';
+        if (this.settings.canvasBg === 'checker') {
+            const tile = 32 / scale; // マス16px×2（画面上）
+            const off = 6 / scale;
+            st.backgroundColor = 'var(--checker-a)';
+            st.backgroundImage = 'repeating-conic-gradient(var(--checker-b) 0 25%, var(--checker-a) 0 50%)';
+            st.backgroundSize = tile + 'px ' + tile + 'px';
+            st.backgroundPosition = off + 'px ' + off + 'px';
+            st.removeProperty('--grid-line'); // テーマ既定（ライト=濃い線／ダーク=淡い線）
+        } else {
+            const color = this.settings.canvasBg === 'white' ? '#ffffff'
+                : this.settings.canvasBg === 'black' ? '#000000'
+                : this.settings.canvasBgColor;
+            st.backgroundColor = color;
+            st.backgroundImage = 'none';
+            st.backgroundSize = '';
+            st.backgroundPosition = '';
+            const n = parseInt(color.slice(1), 16);
+            const lum = (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+            st.setProperty('--grid-line', lum > 0.55 ? darkLine : lightLine);
+        }
     }
 
     updateSetting(key, value) {
@@ -4622,6 +4702,10 @@ class PixelApp {
 
     applyTransform() {
         this.transformLayer.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.scale})`;
+        // 市松のマスを画面上16pxに保ち、グリッド線幅も画面上約1pxに保つ
+        // （どちらもアートボード座標系では倍率で割り戻した値になる）
+        this.applyCanvasBackground();
+        this.artboard.style.setProperty('--grid-line-w', (1 / Math.max(this.scale, 0.01)) + 'px');
         const gridEl = document.getElementById('gridOverlay');
         const gridToggle = document.getElementById('gridToggle');
         if (gridEl && gridToggle) {
