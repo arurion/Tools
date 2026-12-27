@@ -887,10 +887,10 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
       <button id="btnCancelFloating" hidden onclick="app.cancelFloating()" title="貼り付け・移動を取り消して元に戻す (Esc)"><svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>取消</button>
       <div class="selection-resize-row" id="selectionResizeRow">
         <span>大きさ</span>
-        <label>幅<input type="number" id="selWidthInput" min="1" max="2048" step="1" aria-label="選択範囲の幅（ドット）" onchange="app.resizeSelectionFromInputs('w')" onkeydown="if(event.key==='Enter')this.blur()"></label>
+        <label>幅<input type="number" id="selWidthInput" min="1" step="1" aria-label="選択範囲の幅（ドット）" onchange="app.resizeSelectionFromInputs('w')" onkeydown="if(event.key==='Enter')this.blur()"></label>
         <span aria-hidden="true">×</span>
-        <label>高さ<input type="number" id="selHeightInput" min="1" max="2048" step="1" aria-label="選択範囲の高さ（ドット）" onchange="app.resizeSelectionFromInputs('h')" onkeydown="if(event.key==='Enter')this.blur()"></label>
-        <label>倍率<input type="number" id="selScaleInput" min="1" max="1600" step="10" aria-label="選択範囲の倍率（パーセント）" onchange="app.resizeSelectionFromInputs('scale')" onkeydown="if(event.key==='Enter')this.blur()">%</label>
+        <label>高さ<input type="number" id="selHeightInput" min="1" step="1" aria-label="選択範囲の高さ（ドット）" onchange="app.resizeSelectionFromInputs('h')" onkeydown="if(event.key==='Enter')this.blur()"></label>
+        <label>倍率<input type="number" id="selScaleInput" min="1" step="10" aria-label="選択範囲の倍率（パーセント）" onchange="app.resizeSelectionFromInputs('scale')" onkeydown="if(event.key==='Enter')this.blur()">%</label>
         <label class="aspect-lock"><input type="checkbox" id="selAspectLock">縦横比固定</label>
       </div>
       <div class="selection-hint" id="selectionHint" hidden role="status"></div>
@@ -986,7 +986,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
           ファイルを開く
         </button>
-        <button class="wide" onclick="document.getElementById('layerLoader').click()" title="画像をキャンバスの大きさに合わせて、新しいレイヤーとして重ねます">
+        <button class="wide" onclick="document.getElementById('layerLoader').click()" title="画像を元の解像度のまま、新しいレイヤーとして重ねます（キャンバスより大きい場合は入れ方を選べます）">
           <svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           画像を新規レイヤーとして挿入
         </button>
@@ -1072,7 +1072,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
         <label class="field-label">幅 <input type="number" id="resizeModalW" value="32" min="1" style="width:76px"></label>
         <label class="field-label">高さ <input type="number" id="resizeModalH" value="32" min="1" style="width:76px"></label>
       </div>
-      <p class="hint" style="text-align:center">絵のどの位置を固定して広げる・縮めるか、基準点（アンカー）を選んでください。縮めるとはみ出した部分は切り取られます。</p>
+      <p class="hint" style="text-align:center">絵のどの位置を固定して広げる・縮めるか、基準点（アンカー）を選んでください。縮めるとはみ出した部分は切り取られます。幅・高さに上限はありませんが、大きな解像度では警告が出ます（続行できます）。</p>
       <div class="anchor-grid">
         <button type="button" class="anchor-btn" data-anchor="tl" onclick="app.selectAnchor('tl')" title="基準点：左上" aria-label="基準点：左上" aria-pressed="false">↖</button>
         <button type="button" class="anchor-btn" data-anchor="tc" onclick="app.selectAnchor('tc')" title="基準点：上" aria-label="基準点：上" aria-pressed="false">↑</button>
@@ -1190,7 +1190,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
         <div class="help-note">浮いた状態の間は、保存状態の表示が「貼り付け未確定」などになります。この状態ではまだ保存されていません。確定してから保存されます。</div>
         <ul>
           <li>貼り付け位置は、コピーした元の位置です。元の位置がキャンバスの外にはみ出す場合は、収まる位置に寄せます。</li>
-          <li>他のアプリでコピーした画像も <kbd>Ctrl</kbd>+<kbd>V</kbd> や貼り付けボタンで貼れます。その場合は表示の中心に置かれ、キャンバスより大きい画像は収まる大きさに縮小されます。</li>
+          <li>他のアプリでコピーした画像も <kbd>Ctrl</kbd>+<kbd>V</kbd> や貼り付けボタンで貼れます。その場合は表示の中心に置かれます。キャンバスより大きい画像は勝手に縮小されず、キャンバスを広げて原寸で貼る／原寸のまま貼る（はみ出しは確定時に切り取り）／収まる大きさに縮小する（元の大きさと縮小後の大きさが表示されます）、を選べます。</li>
           <li><strong>移動</strong>：選択範囲の中（カーソルが移動マークになります）をドラッグすると、その範囲の絵を移動できます。選択した直後なら矢印キーでも移動を始められます（1ドットずつ、<kbd>Shift</kbd>併用で10ドット）。移動も浮いた状態になり、確定・取消の方法は貼り付けと同じです。</li>
           <li><strong>拡大縮小</strong>：選択範囲の四隅・辺に出る四角いハンドルをドラッグすると大きさを変えられます。<kbd>Shift</kbd>を押しながらドラッグ（または選択バーの「縦横比固定」にチェック）で縦横比を保ち、<kbd>Alt</kbd>を押しながらで中心を基準に広がります。選択バーの「大きさ」欄に幅・高さ・倍率（%）を数値入力しても変えられます。ドットは最近傍で拡大縮小するので、ぼやけずにくっきりしたままです。拡大縮小も浮いた状態になり、<kbd>Enter</kbd>・「確定」・範囲外クリックで確定、<kbd>Esc</kbd>・「取消」で元の大きさと絵に戻ります。</li>
           <li>左右反転・上下反転も浮いた状態になります。反転後にドラッグで位置を調整して確定できます。<kbd>Esc</kbd>で反転前に戻ります。</li>
@@ -1240,7 +1240,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <li>「結合」は現在のレイヤーを下のレイヤーと1枚にします。一番下のレイヤーや、非表示のレイヤーは結合できません。</li>
           <li>目のアイコンで表示／非表示、鉛筆アイコンで名前変更ができます。スライダーでレイヤー全体の不透明度を変えられます。</li>
           <li>ゴミ箱ボタンで現在のレイヤーを削除します。最後の1枚は削除できません。削除は <kbd>Ctrl</kbd>+<kbd>Z</kbd> で戻せます。</li>
-          <li>「画像を新規レイヤーとして挿入」は、画像をキャンバスの大きさに合わせて新しいレイヤーとして重ねます。元の画像の縦横比は保たれません。</li>
+          <li>「画像を新規レイヤーとして挿入」は、画像を元の解像度のまま新しいレイヤーとして重ねます。キャンバスより大きい画像では、キャンバスを広げて原寸で追加する／原寸のまま追加する（はみ出しは切り取り）／収まる大きさに縮小する（元の大きさと縮小後の大きさが表示されます）、を選べます。</li>
         </ul>
       </section>
 
@@ -1262,7 +1262,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
       <section id="help-canvas">
         <h3>キャンバスと表示</h3>
         <ul>
-          <li>「サイズ変更（基準点つき）」でキャンバスの幅・高さ（1〜1024px）を変えられます。基準点は、絵のどの位置を固定して広げる・縮めるかを決めるものです。縮めるとはみ出した部分は切り取られます。</li>
+          <li>「サイズ変更（基準点つき）」でキャンバスの幅・高さを変えられます。幅・高さに上限はありません。一辺が2048pxを超える、または総ピクセル数が大きい場合は、動作が重くなる旨の警告が出ますが、続行すればそのまま作れます。基準点は、絵のどの位置を固定して広げる・縮めるかを決めるものです。縮めるとはみ出した部分は切り取られます。大きなキャンバスは「全体表示」で画面に収まる倍率まで縮小表示できます（絵そのものは縮小されません）。</li>
           <li>「レイヤーを左右反転」「レイヤーを上下反転」は、現在のレイヤー全体を反転します。選択範囲だけを反転したい場合は選択バーの反転ボタンを使ってください。</li>
           <li>「ピクセルグリッド」でドットの境界線の表示を切り替えます。</li>
           <li>テーマ（ライト／ダーク／システム）とUI不透明度は左パネルで変えられ、次回も保持されます。</li>
@@ -1288,9 +1288,10 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
         <h3>ファイルを開く・スプライトシート取込</h3>
         <ul>
           <li>「ファイルを開く」では、画像、スプライトシート、XML設定ファイル、JSON（作品・バックアップ）を開けます。開いた内容は<strong>現在の作品の中身と置き換わります</strong>（直後であれば <kbd>Ctrl</kbd>+<kbd>Z</kbd> で戻せます）。別の作品として残したい場合は、先に作品一覧で新規作成してください。</li>
-          <li>画像を開くと、スプライトシート（複数コマが並んだ1枚絵）かどうかを聞かれます。「1枚絵として開く」を選ぶと、そのまま1コマとして読み込みます。1024pxを超える画像は縮小されます。</li>
+          <li>画像を開くと、スプライトシート（複数コマが並んだ1枚絵）かどうかを聞かれます。「1枚絵として開く」を選ぶと、元の解像度のまま1コマとして読み込みます。勝手に縮小されることはありません。大きな画像では警告が出ますが、続行すれば原寸で開けます。</li>
           <li>シートとして開く場合、XML設定ファイル（TextureAtlas形式）があればそれを選ぶと、記録された位置と大きさでコマを切り出します。なければ横・縦のコマ数を入力すると、等分して切り出します。</li>
-          <li>切り出した各コマは、それぞれ1枚のレイヤーになります。</li>
+          <li>切り出した各コマは、それぞれ1枚のレイヤーになります。コマの大きさも元の解像度のままです。等分で余りが出る場合は、右端・下端の余りが切り取られる旨を確認してから切り出します。</li>
+          <li>「レイヤーとして画像を追加」と画像の貼り付けでも、元の解像度を勝手に縮小しません。キャンバスより大きい画像では、キャンバスを広げて原寸で入れる／原寸のまま入れる（はみ出しは切り取り）／収まる大きさに縮小する、を選べます。縮小する場合も元の大きさと縮小後の大きさが表示されます。</li>
         </ul>
       </section>
 
@@ -1438,6 +1439,44 @@ function uiDialog(message, fields, okLabel, cancelLabel) {
 }
 async function uiConfirm(message, okLabel, cancelLabel) {
     return (await uiDialog(message, [], okLabel, cancelLabel)) !== null;
+}
+/* 3つ以上の選択肢を出す。選んだ番号を返し、キャンセル/Esc/背景クリックでは null */
+function uiChoice(message, choices, cancelLabel) {
+    return new Promise(resolve => {
+        const modal = document.getElementById('uiDialog');
+        const msgEl = document.getElementById('uiDialogMsg');
+        const fieldsEl = document.getElementById('uiDialogFields');
+        const okBtn = document.getElementById('uiDialogOk');
+        const cancelBtn = document.getElementById('uiDialogCancel');
+        msgEl.textContent = message;
+        fieldsEl.innerHTML = '';
+        okBtn.style.display = 'none';
+        cancelBtn.textContent = cancelLabel || 'やめる';
+        const done = val => {
+            modal.style.display = 'none';
+            okBtn.style.display = '';
+            okBtn.onclick = cancelBtn.onclick = modal.onclick = null;
+            document.removeEventListener('keydown', onKey, true);
+            resolve(val);
+        };
+        const onKey = e => {
+            if (e.key === 'Escape') { e.preventDefault(); done(null); }
+        };
+        document.addEventListener('keydown', onKey, true);
+        const btns = choices.map((label, i) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'wide';
+            b.textContent = label;
+            b.onclick = () => done(i);
+            fieldsEl.appendChild(b);
+            return b;
+        });
+        cancelBtn.onclick = () => done(null);
+        modal.onclick = e => { if (e.target === modal) done(null); };
+        modal.style.display = 'flex';
+        if (btns[0]) btns[0].focus();
+    });
 }
 async function uiForm(title, fields, okLabel) {
     return uiDialog(title, fields, okLabel);
@@ -2313,7 +2352,8 @@ class PixelApp {
     validateProjectState(st) {
         if (!st || typeof st !== 'object') throw new Error('プロジェクト形式が不正です');
         const w = Math.floor(st.width), h = Math.floor(st.height);
-        if (!(w >= 1 && w <= 1024 && h >= 1 && h <= 1024)) throw new Error('キャンバスサイズが不正です（1〜1024px）');
+        // キャンバスサイズに上限は設けない（大きな作品もそのまま復元する）
+        if (!(w >= 1 && h >= 1)) throw new Error('キャンバスサイズが不正です');
         if (!Array.isArray(st.frames) || st.frames.length < 1 || st.frames.length > 1000) {
             throw new Error('コマ数が不正です');
         }
@@ -2336,8 +2376,8 @@ class PixelApp {
         if (meta) {
             this.currentProjectName = meta.name;
             document.getElementById('headerProjectName').innerText = meta.name;
-            this.width = Math.min(1024, Math.max(1, meta.width || 32));
-            this.height = Math.min(1024, Math.max(1, meta.height || 32));
+            this.width = Math.max(1, Math.floor(meta.width) || 32);
+            this.height = Math.max(1, Math.floor(meta.height) || 32);
         }
         this.dirty = false;
         this.selection = null;
@@ -2562,8 +2602,14 @@ class PixelApp {
         ], '作成');
         if (!vals || !vals[0].trim()) return;
         const name = vals[0].trim();
-        const w = Math.min(1024, Math.max(1, parseInt(vals[1]) || 32));
-        const h = Math.min(1024, Math.max(1, parseInt(vals[2]) || 32));
+        const w = parseInt(vals[1], 10);
+        const h = parseInt(vals[2], 10);
+        if (!(w >= 1 && h >= 1)) { uiNotify('幅と高さは1以上の数値を入力してください'); return; }
+        if (!(await this.confirmLargeSize(w, h, 'キャンバス'))) return;
+        if (!this.canAllocateCanvas(w, h)) {
+            uiNotify('このブラウザでは ' + w + '×' + h + ' のキャンバスを作れませんでした。少し小さいサイズで試してください');
+            return;
+        }
         await this.commitAndAutoSave();
         const id = this.uniqueProjectId();
         this.projectListCache.unshift({ id, name, width: w, height: h, updatedAt: Date.now() });
@@ -2663,10 +2709,81 @@ class PixelApp {
         });
     }
 
-    applyAnchorResize() {
+    /* ----- 大きな解像度の警告（止めるためではなく確認のため。上限は設けない） ----- */
+    isLargeSize(w, h, totalPixels) {
+        return w > 2048 || h > 2048 || w * h > 4194304 ||
+            (typeof totalPixels === 'number' && totalPixels > 4194304);
+    }
+
+    largeSizeWarningText(w, h, totalPixels) {
+        const px = Math.max(w * h, totalPixels || 0);
+        return '大きな解像度です：' + w + '×' + h + '（約' + Math.round(px / 10000) + '万ピクセル）。\n' +
+            '描画・保存・書き出しが重くなり、メモリを多く使います。ブラウザによっては開けない場合があります。';
+    }
+
+    /* 大きい場合だけ確認する。続行を選べばそのまま進める */
+    async confirmLargeSize(w, h, label, totalPixels, extraNote) {
+        const large = this.isLargeSize(w, h, totalPixels);
+        if (!large && !extraNote) return true;
+        let msg = '';
+        if (large) msg += this.largeSizeWarningText(w, h, totalPixels) + '\n';
+        if (extraNote) msg += extraNote + '\n';
+        msg += (label || 'キャンバス') + 'をこのまま続けますか？';
+        return uiConfirm(msg, 'そのまま続ける', 'やめる');
+    }
+
+    /* ブラウザが実際にその大きさのキャンバスを作れるか事前に確かめる。
+       作れない場合に勝手に縮小したり壊れた状態にしたりしないための確認 */
+    canAllocateCanvas(w, h) {
+        try {
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            if (c.width !== w || c.height !== h) return false;
+            const ctx = c.getContext('2d');
+            if (!ctx) return false;
+            ctx.fillRect(0, 0, 1, 1);
+            ctx.fillRect(w - 1, h - 1, 1, 1);
+            return ctx.getImageData(w - 1, h - 1, 1, 1).data[3] === 255;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    /* 全コマ・全レイヤーを新しいキャンバスサイズへ移す（絵は原寸のまま、基準点オフセット付き）。
+       失敗したら元の状態のまま false を返す。履歴保存は呼び出し側で行う */
+    resizeAllLayers(newW, newH, offX, offY) {
+        if (!this.canAllocateCanvas(newW, newH)) return false;
+        const rebuilt = [];
+        try {
+            for (const f of this.frames) {
+                const layers = [];
+                for (const l of f.layers) {
+                    const newC = document.createElement('canvas');
+                    newC.width = newW; newC.height = newH;
+                    if (newC.width !== newW || newC.height !== newH) return false;
+                    const nx = newC.getContext('2d', { willReadFrequently: true });
+                    nx.imageSmoothingEnabled = false;
+                    nx.drawImage(l.canvas, offX || 0, offY || 0);
+                    layers.push({ layer: l, canvas: newC, ctx: nx });
+                }
+                rebuilt.push(layers);
+            }
+        } catch (e) {
+            return false;
+        }
+        rebuilt.forEach(layers => layers.forEach(r => { r.layer.canvas = r.canvas; r.layer.ctx = r.ctx; }));
+        this.width = newW;
+        this.height = newH;
+        this.updateCanvasDisplay();
+        return true;
+    }
+
+    async applyAnchorResize() {
+        const newW = parseInt(document.getElementById('resizeModalW').value, 10);
+        const newH = parseInt(document.getElementById('resizeModalH').value, 10);
+        if (!(newW >= 1 && newH >= 1)) { uiNotify('幅と高さは1以上の数値を入力してください'); return; }
+        if (!(await this.confirmLargeSize(newW, newH, 'キャンバスサイズ変更'))) return;
         this.deselect();
-        const newW = Math.min(1024, Math.max(1, parseInt(document.getElementById('resizeModalW').value) || 32));
-        const newH = Math.min(1024, Math.max(1, parseInt(document.getElementById('resizeModalH').value) || 32));
 
         const diffW = newW - this.width;
         const diffH = newH - this.height;
@@ -2678,21 +2795,11 @@ class PixelApp {
         if (this.currentAnchor.includes('m')) offY = Math.floor(diffH / 2);
         else if (this.currentAnchor.includes('b')) offY = diffH;
 
-        this.frames.forEach(f => {
-            f.layers.forEach(l => {
-                const newC = document.createElement('canvas');
-                newC.width = newW; newC.height = newH;
-                const nx = newC.getContext('2d');
-                nx.imageSmoothingEnabled = false;
-                nx.drawImage(l.canvas, offX, offY);
-                l.canvas = newC;
-                l.ctx = nx;
-            });
-        });
-
-        this.width = newW;
-        this.height = newH;
-        this.updateCanvasDisplay();
+        if (!this.resizeAllLayers(newW, newH, offX, offY)) {
+            uiNotify('このブラウザでは ' + newW + '×' + newH + ' のキャンバスを作れませんでした。サイズは変更していません');
+            return;
+        }
+        this.resetView();
         this.saveHistory();
         document.getElementById('resizeModal').style.display = 'none';
     }
@@ -2811,19 +2918,26 @@ class PixelApp {
         const f = this.floatingSelection;
         if (!f) return;
         if (!f.resizeBase) this.captureFloatingResizeBase();
-        const w = Math.max(1, Math.min(2048, Math.round(newW)));
-        const h = Math.max(1, Math.min(2048, Math.round(newH)));
-        f.canvas = this.scaleCanvasNearest(f.resizeBase.canvas, w, h);
+        const w = Math.max(1, Math.round(newW));
+        const h = Math.max(1, Math.round(newH));
+        if (!Number.isFinite(w) || !Number.isFinite(h)) return false;
+        const scaled = this.scaleCanvasNearest(f.resizeBase.canvas, w, h);
+        if (scaled.width !== w || scaled.height !== h) {
+            uiNotify('このブラウザでは ' + w + '×' + h + ' の大きさにできませんでした');
+            return false;
+        }
+        f.canvas = scaled;
         f.w = w; f.h = h;
         f.x = Math.round(newX); f.y = Math.round(newY);
         this.selection = { x: f.x, y: f.y, w, h };
         this.updateSelectionUI();
         this.renderCanvas();
         this.renderSelectionOverlay();
+        return true;
     }
 
     /* 選択バーの幅・高さ・倍率入力から拡大縮小する（左上を基準に置く） */
-    resizeSelectionFromInputs(changed) {
+    async resizeSelectionFromInputs(changed) {
         if (!this.selection) return;
         // 先に入力値を読む。浮かせる処理が入力欄を現在値へ同期し直すため、
         // 後で読むと入力した値が上書きされてしまう
@@ -2831,26 +2945,32 @@ class PixelApp {
         const wVal = document.getElementById('selWidthInput').value;
         const hVal = document.getElementById('selHeightInput').value;
         const sVal = document.getElementById('selScaleInput').value;
-        if (!this.floatingSelection) this.liftSelectionToFloating();
-        const f = this.floatingSelection;
-        if (!f) return;
-        if (!f.resizeBase) this.captureFloatingResizeBase();
-        let newW = f.w, newH = f.h;
+        const cur = this.floatingSelection || this.selection;
+        const base = (this.floatingSelection && this.floatingSelection.resizeBase) || cur;
+        let newW = cur.w, newH = cur.h;
         if (changed === 'w') {
             newW = parseInt(wVal, 10);
-            if (!Number.isFinite(newW)) { this.syncSelectionSizeInputs(true); return; }
-            if (lock && f.w > 0) newH = Math.round(newW * f.h / f.w);
+            if (!Number.isFinite(newW) || newW < 1) { this.syncSelectionSizeInputs(true); return; }
+            if (lock && cur.w > 0) newH = Math.round(newW * cur.h / cur.w);
         } else if (changed === 'h') {
             newH = parseInt(hVal, 10);
-            if (!Number.isFinite(newH)) { this.syncSelectionSizeInputs(true); return; }
-            if (lock && f.h > 0) newW = Math.round(newH * f.w / f.h);
+            if (!Number.isFinite(newH) || newH < 1) { this.syncSelectionSizeInputs(true); return; }
+            if (lock && cur.h > 0) newW = Math.round(newH * cur.w / cur.h);
         } else {
             const pct = parseFloat(sVal);
             if (!Number.isFinite(pct) || pct <= 0) { this.syncSelectionSizeInputs(true); return; }
-            const clamped = Math.max(1, Math.min(1600, pct));
-            newW = Math.round(f.resizeBase.w * clamped / 100);
-            newH = Math.round(f.resizeBase.h * clamped / 100);
+            newW = Math.round(base.w * pct / 100);
+            newH = Math.round(base.h * pct / 100);
         }
+        newW = Math.max(1, newW); newH = Math.max(1, newH);
+        // 大きさに上限はないが、大きい場合は確認してから作る
+        if (!(await this.confirmLargeSize(newW, newH, '選択範囲の拡大縮小'))) {
+            this.syncSelectionSizeInputs(true);
+            return;
+        }
+        if (!this.floatingSelection) this.liftSelectionToFloating();
+        const f = this.floatingSelection;
+        if (!f) return;
         this.resizeFloatingTo(newW, newH, f.x, f.y);
         this.syncSelectionSizeInputs(true);
     }
@@ -2900,8 +3020,8 @@ class PixelApp {
                 w = h * ratio;
             }
         }
-        w = Math.max(1, Math.min(2048, Math.round(w)));
-        h = Math.max(1, Math.min(2048, Math.round(h)));
+        w = Math.max(1, Math.round(w));
+        h = Math.max(1, Math.round(h));
         const cx = r.start.x + r.start.w / 2;
         const cy = r.start.y + r.start.h / 2;
         const x = (alt || (!west && !east)) ? cx - w / 2 : west ? r.start.x + r.start.w - w : r.start.x;
@@ -3126,6 +3246,10 @@ class PixelApp {
         const pos = this.clampPastePosition(w, h, x, y);
         const c = document.createElement('canvas');
         c.width = w; c.height = h;
+        if (c.width !== w || c.height !== h) {
+            uiNotify('このブラウザでは ' + w + '×' + h + ' の画像を貼り付けできませんでした');
+            return false;
+        }
         const cx = c.getContext('2d');
         cx.imageSmoothingEnabled = false;
         cx.drawImage(canvas, 0, 0, w, h);
@@ -3154,17 +3278,44 @@ class PixelApp {
         return true;
     }
 
-    /* システムクリップボードの画像を貼る（表示中心に浮かせる） */
-    pasteImageSource(source, srcW, srcH) {
+    /* システムクリップボードの画像を貼る（表示中心に浮かせる）。
+       キャンバスより大きい画像も勝手に縮小しない。どう入れるか選んでもらう */
+    async pasteImageSource(source, srcW, srcH) {
         let w = srcW, h = srcH;
         if (w > this.width || h > this.height) {
-            const scale = Math.min(this.width / w, this.height / h);
-            w = Math.max(1, Math.round(w * scale));
-            h = Math.max(1, Math.round(h * scale));
-            uiNotify('キャンバスに収まる大きさ（' + w + '×' + h + '）に縮小して貼り付けました');
+            const fitScale = Math.min(this.width / w, this.height / h);
+            const fitW = Math.max(1, Math.round(w * fitScale));
+            const fitH = Math.max(1, Math.round(h * fitScale));
+            const expandW = Math.max(this.width, w);
+            const expandH = Math.max(this.height, h);
+            let msg = '貼り付ける画像（' + w + '×' + h + '）がキャンバス（' + this.width + '×' + this.height + '）より大きいです。\nどう貼り付けますか？';
+            if (this.isLargeSize(expandW, expandH)) {
+                msg += '\n' + this.largeSizeWarningText(expandW, expandH);
+            }
+            const choice = await uiChoice(msg, [
+                'キャンバスを ' + expandW + '×' + expandH + ' に広げて原寸で貼る',
+                '原寸（' + w + '×' + h + '）のまま貼る（はみ出した部分は確定時に切り取られます）',
+                'キャンバスに収まる ' + fitW + '×' + fitH + ' に縮小して貼る（' + w + '×' + h + ' → ' + fitW + '×' + fitH + '）'
+            ], '貼り付けをやめる');
+            if (choice === null) return;
+            if (choice === 0) {
+                this.commitFloatingAndSave();
+                if (!this.resizeAllLayers(expandW, expandH, 0, 0)) {
+                    uiNotify('このブラウザでは ' + expandW + '×' + expandH + ' のキャンバスを作れませんでした。貼り付けていません');
+                    return;
+                }
+                this.resetView();
+                this.saveHistory();
+            } else if (choice === 2) {
+                w = fitW; h = fitH;
+            }
         }
         const c = document.createElement('canvas');
         c.width = w; c.height = h;
+        if (c.width !== w || c.height !== h) {
+            uiNotify('このブラウザでは ' + w + '×' + h + ' の画像を貼り付けできませんでした');
+            return;
+        }
         const cx = c.getContext('2d');
         cx.imageSmoothingEnabled = false;
         cx.drawImage(source, 0, 0, w, h);
@@ -3322,13 +3473,17 @@ class PixelApp {
     /* ----- 選択枠オーバーレイの描画 ----- */
     resizeSelectionOverlay() {
         const maxDim = Math.max(this.width, this.height, 1);
-        const factor = Math.max(1, Math.min(Math.ceil(this.scale), Math.floor(4096 / maxDim) || 1));
+        // 枠線用のオーバーレイは内部解像度を抑える（巨大キャンバスでも重くならない）。
+        // 一辺4096pxを超える場合は係数を1未満にして上限に収める
+        const factor = Math.min(Math.max(1, Math.ceil(this.scale)), 4096 / maxDim);
+        const ow = Math.max(1, Math.round(this.width * factor));
+        const oh = Math.max(1, Math.round(this.height * factor));
         if (factor === this.selectionOverlayFactor &&
-            this.selectionOverlay.width === this.width * factor &&
-            this.selectionOverlay.height === this.height * factor) return;
+            this.selectionOverlay.width === ow &&
+            this.selectionOverlay.height === oh) return;
         this.selectionOverlayFactor = factor;
-        this.selectionOverlay.width = this.width * factor;
-        this.selectionOverlay.height = this.height * factor;
+        this.selectionOverlay.width = ow;
+        this.selectionOverlay.height = oh;
         this.renderSelectionOverlay();
     }
 
@@ -4369,8 +4524,9 @@ class PixelApp {
             Math.floor((vh * 0.82) / this.height),
             32
         );
+        // 大きなキャンバスは50%未満まで縮小表示して全体を収める（絵そのものは原寸のまま）
         this.scale = fitScale >= 1 ? fitScale
-            : Math.max(0.5, Math.min((vw * 0.82) / this.width, (vh * 0.82) / this.height));
+            : Math.max(0.01, Math.min((vw * 0.82) / this.width, (vh * 0.82) / this.height));
         this.panX = Math.round((vw - this.width * this.scale) / 2);
         this.panY = Math.round((vh - this.height * this.scale) / 2);
         this.updateCanvasDisplay();
@@ -4388,14 +4544,21 @@ class PixelApp {
 
         let newScale;
         if (this.settings.zoomSnap && factor !== 1) {
-            // 整数倍の段を1つずつ移動する（大きい倍率では段幅を広げる）
+            // 整数倍の段を1つずつ移動する（大きい倍率では段幅を広げる）。
+            // 100%未満では 50%→25%→12.5%… の段で、大きなキャンバスも収められる
             const step = this.scale >= 16 ? 4 : this.scale >= 8 ? 2 : 1;
-            newScale = factor > 1
-                ? (this.scale < 1 ? 1 : Math.floor(this.scale / step) * step + step)
-                : (this.scale <= 1 ? 0.5 : Math.ceil(this.scale / step) * step - step);
-            newScale = Math.min(Math.max(newScale, 0.5), 100);
+            if (factor > 1) {
+                newScale = this.scale < 1
+                    ? Math.pow(2, Math.floor(Math.log2(this.scale)) + 1)
+                    : Math.floor(this.scale / step) * step + step;
+            } else {
+                newScale = this.scale <= 1
+                    ? Math.pow(2, Math.ceil(Math.log2(this.scale)) - 1)
+                    : Math.ceil(this.scale / step) * step - step;
+            }
+            newScale = Math.min(Math.max(newScale, 0.01), 100);
         } else {
-            newScale = Math.min(Math.max(this.scale * factor, 0.5), 100);
+            newScale = Math.min(Math.max(this.scale * factor, 0.01), 100);
         }
         const scaleChange = newScale / this.scale;
 
@@ -4424,6 +4587,11 @@ class PixelApp {
 
     applyTransform() {
         this.transformLayer.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.scale})`;
+        const gridEl = document.getElementById('gridOverlay');
+        const gridToggle = document.getElementById('gridToggle');
+        if (gridEl && gridToggle) {
+            gridEl.style.display = (gridToggle.checked && this.scale >= 2) ? 'block' : 'none';
+        }
         this.resizeSelectionOverlay();
         // ズーム・パン・リサイズ・ペイン開閉でも、ブラシ枠と
         // 選択ハンドルがキャンバス上の位置・大きさに追従する
@@ -4433,7 +4601,9 @@ class PixelApp {
     }
 
     updateZoomLabel() {
-        document.getElementById('zoomLabel').innerText = Math.round(this.scale * 100) + '%';
+        const pct = this.scale * 100;
+        document.getElementById('zoomLabel').innerText =
+            (pct < 10 ? Math.round(pct * 10) / 10 : Math.round(pct)) + '%';
     }
 
     toggleFullscreenMode() {
@@ -4511,9 +4681,15 @@ class PixelApp {
                 this.updateUI();
             };
             const cvs = document.createElement('canvas');
-            cvs.width = this.width; cvs.height = this.height;
+            // プレビューは表示用に解像度を抑える（大きなキャンバスでもタイムラインが重くならない）
+            const pvScale = Math.min(1, 128 / Math.max(this.width, this.height, 1));
+            cvs.width = Math.max(1, Math.round(this.width * pvScale));
+            cvs.height = Math.max(1, Math.round(this.height * pvScale));
             const cx = cvs.getContext('2d');
+            cx.save();
+            cx.scale(cvs.width / this.width, cvs.height / this.height);
             f.layers.forEach(l => { if (l.visible) this.drawLayer(cx, l); });
+            cx.restore();
             div.appendChild(cvs);
             div.innerHTML += `<div class="frame-num">${idx + 1}</div>`;
             fList.appendChild(div);
@@ -4884,7 +5060,7 @@ class PixelApp {
         // 大きなキャンバスでもメモリを圧迫しすぎないようにする。
         const totalSize = () => this.history.reduce((sum, st) =>
             sum + st.frames.reduce((a, f) => a + f.layers.reduce((b, l) => b + l.data.length, 0), 0), 0);
-        while (this.history.length > 50 || (this.history.length > 10 && totalSize() > 64 * 1024 * 1024)) {
+        while (this.history.length > 50 || (this.history.length > 2 && totalSize() > 64 * 1024 * 1024)) {
             this.history.shift();
         }
         this.historyIndex = this.history.length - 1;
@@ -4934,7 +5110,8 @@ class PixelApp {
                     l.ctx.drawImage(img, 0, 0);
                     this.renderCanvas();
                 };
-                img.src = sl.data;
+                // 外部URLを読み込まないよう、data:image 形式だけを受け付ける
+                if (typeof sl.data === 'string' && sl.data.startsWith('data:image/')) img.src = sl.data;
                 return l;
             });
             return { layers };
@@ -5096,8 +5273,11 @@ class PixelApp {
         const cvs = fList.children[idx].querySelector('canvas');
         if (!cvs) return;
         const cx = cvs.getContext('2d');
-        cx.clearRect(0, 0, this.width, this.height);
+        cx.clearRect(0, 0, cvs.width, cvs.height);
+        cx.save();
+        cx.scale(cvs.width / this.width, cvs.height / this.height);
         this.frames[idx].layers.forEach(l => { if (l.visible) this.drawLayer(cx, l); });
+        cx.restore();
     }
 
     togglePlay() {
@@ -5182,10 +5362,10 @@ class PixelApp {
                                 if (!vals) return;
                                 const cols = Math.max(1, parseInt(vals[0]) || 1);
                                 const rows = Math.max(1, parseInt(vals[1]) || 1);
-                                this.importSpriteSheetGrid(img, cols, rows);
+                                await this.importSpriteSheetGrid(img, cols, rows);
                             }
                         } else {
-                            this.importSingleImage(img);
+                            await this.importSingleImage(img);
                         }
                     })();
                 };
@@ -5205,34 +5385,60 @@ class PixelApp {
     handleXmlImport(input) {
         if (!input.files[0] || !this.pendingImportImg) return;
         const reader = new FileReader();
-        reader.onload = e => {
-            this.importSpriteSheetXML(this.pendingImportImg, e.target.result);
+        reader.onload = async e => {
+            await this.importSpriteSheetXML(this.pendingImportImg, e.target.result);
             this.pendingImportImg = null;
             input.value = '';
         };
         reader.readAsText(input.files[0]);
     }
 
-    importSingleImage(img) {
+    /* 1枚絵として開く。元の解像度のまま読み込み、勝手に縮小しない */
+    async importSingleImage(img) {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!(w >= 1 && h >= 1)) { uiNotify('画像の大きさを取得できませんでした'); return; }
+        if (!(await this.confirmLargeSize(w, h, '画像の読み込み'))) return;
+        if (!this.canAllocateCanvas(w, h)) {
+            uiNotify('このブラウザでは ' + w + '×' + h + ' のキャンバスを作れませんでした。縮小せずに読み込みを中止しました');
+            return;
+        }
         this.deselect();
-        const scale = Math.min(1, 1024 / img.width, 1024 / img.height);
-        this.width = Math.max(1, Math.round(img.width * scale));
-        this.height = Math.max(1, Math.round(img.height * scale));
-        if (scale < 1) uiNotify('大きすぎるため' + this.width + '×' + this.height + 'に縮小して読み込みました');
-        this.frames = []; this.currentFrameIndex = 0;
+        this.width = w;
+        this.height = h;
+        this.frames = []; this.currentFrameIndex = 0; this.currentLayerIndex = 0;
         const l = this.createLayer('Imported');
-        l.ctx.drawImage(img, 0, 0, this.width, this.height);
+        l.ctx.drawImage(img, 0, 0);
         this.frames.push({ layers: [l] });
         this.updateCanvasDisplay();
         this.resetView();
         this.saveHistory();
+        uiNotify(w + '×' + h + '（原寸）で読み込みました');
     }
 
-    importSpriteSheetGrid(img, cols, rows) {
-        const fw = Math.floor(img.width / cols);
-        const fh = Math.floor(img.height / rows);
-        if (fw < 1 || fh < 1 || fw > 1024 || fh > 1024 || cols * rows > 1000) {
-            uiNotify('コマのサイズまたは数が範囲外です');
+    /* 等分グリッドでシートを切り出す。コマは原寸のまま */
+    async importSpriteSheetGrid(img, cols, rows) {
+        const imgW = img.naturalWidth || img.width;
+        const imgH = img.naturalHeight || img.height;
+        if (!(cols >= 1 && rows >= 1)) { uiNotify('コマ数は1以上を入力してください'); return; }
+        if (cols * rows > 1000) {
+            uiNotify('コマ数が多すぎます（' + (cols * rows) + 'コマ）。1000コマ以下にしてください');
+            return;
+        }
+        const fw = Math.floor(imgW / cols);
+        const fh = Math.floor(imgH / rows);
+        if (fw < 1 || fh < 1) {
+            uiNotify('コマ数が画像（' + imgW + '×' + imgH + '）に対して多すぎます');
+            return;
+        }
+        const remX = imgW - fw * cols;
+        const remY = imgH - fh * rows;
+        const notes = [];
+        if (remX > 0) notes.push('横方向に ' + remX + 'px の余りがあり、右端は切り取られます。');
+        if (remY > 0) notes.push('縦方向に ' + remY + 'px の余りがあり、下端は切り取られます。');
+        if (!(await this.confirmLargeSize(fw, fh, 'シートの切り出し（' + (cols * rows) + 'コマ）', imgW * imgH, notes.join('\n')))) return;
+        if (!this.canAllocateCanvas(fw, fh)) {
+            uiNotify('このブラウザでは1コマ ' + fw + '×' + fh + ' のキャンバスを作れませんでした。縮小せずに読み込みを中止しました');
             return;
         }
         this.deselect();
@@ -5245,53 +5451,105 @@ class PixelApp {
                 this.frames.push({ layers: [l] });
             }
         }
-        this.currentFrameIndex = 0;
+        this.currentFrameIndex = 0; this.currentLayerIndex = 0;
         this.updateCanvasDisplay();
         this.resetView();
         this.saveHistory();
+        uiNotify((cols * rows) + 'コマ（1コマ ' + fw + '×' + fh + '・原寸）で読み込みました');
     }
 
-    importSpriteSheetXML(img, xmlStr) {
+    /* XML（TextureAtlas）の記録どおりに切り出す。コマは原寸のまま。
+       コマごとに大きさが違う場合は一番大きいコマにキャンバスを合わせ、
+       小さいコマは左上に原寸で置く（切り取ったり伸ばしたりしない） */
+    async importSpriteSheetXML(img, xmlStr) {
         const parser = new DOMParser();
         const xmlDoc = parser.parseFromString(xmlStr, "text/xml");
         const sub = xmlDoc.getElementsByTagName("SubTexture");
         if (sub.length === 0) { uiNotify("有効なXMLデータではありません"); return; }
-
-        const f1 = sub[0];
-        this.width = parseInt(f1.getAttribute("width"));
-        this.height = parseInt(f1.getAttribute("height"));
-        if (!(this.width >= 1 && this.width <= 1024 && this.height >= 1 && this.height <= 1024) || sub.length > 1000) {
-            uiNotify('XMLのコマサイズまたは数が範囲外です');
+        if (sub.length > 1000) {
+            uiNotify('コマ数が多すぎます（' + sub.length + 'コマ）。1000コマ以下にしてください');
+            return;
+        }
+        const rects = [];
+        let maxW = 0, maxH = 0, totalPixels = 0;
+        for (let i = 0; i < sub.length; i++) {
+            const st = sub[i];
+            const sx = parseInt(st.getAttribute("x"), 10), sy = parseInt(st.getAttribute("y"), 10);
+            const sw = parseInt(st.getAttribute("width"), 10), sh = parseInt(st.getAttribute("height"), 10);
+            if (!(sx >= 0 && sy >= 0 && sw >= 1 && sh >= 1)) {
+                uiNotify('XMLのコマ情報が不正です（' + (i + 1) + 'コマ目）');
+                return;
+            }
+            rects.push({ name: st.getAttribute("name") || `F${i + 1}`, sx, sy, sw, sh });
+            maxW = Math.max(maxW, sw);
+            maxH = Math.max(maxH, sh);
+            totalPixels += sw * sh;
+        }
+        if (!(await this.confirmLargeSize(maxW, maxH, 'シートの切り出し（' + rects.length + 'コマ）', totalPixels))) return;
+        if (!this.canAllocateCanvas(maxW, maxH)) {
+            uiNotify('このブラウザでは1コマ ' + maxW + '×' + maxH + ' のキャンバスを作れませんでした。縮小せずに読み込みを中止しました');
             return;
         }
         this.deselect();
+        this.width = maxW; this.height = maxH;
         this.frames = [];
-
-        for (let i = 0; i < sub.length; i++) {
-            const st = sub[i];
-            const sx = parseInt(st.getAttribute("x")), sy = parseInt(st.getAttribute("y"));
-            const sw = parseInt(st.getAttribute("width")), sh = parseInt(st.getAttribute("height"));
-            const l = this.createLayer(st.getAttribute("name") || `F${i + 1}`);
-            l.ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        for (const r of rects) {
+            const l = this.createLayer(r.name);
+            l.ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, 0, 0, r.sw, r.sh);
             this.frames.push({ layers: [l] });
         }
-        this.currentFrameIndex = 0;
+        this.currentFrameIndex = 0; this.currentLayerIndex = 0;
         this.updateCanvasDisplay();
         this.resetView();
         this.saveHistory();
+        uiNotify(rects.length + 'コマ（キャンバス ' + maxW + '×' + maxH + '・原寸）で読み込みました');
     }
 
-    // 復元: ファイル名をそのままレイヤー名に完全適用
+    /* レイヤーとして画像を追加する。ファイル名をそのままレイヤー名にする。
+       元の解像度を勝手に縮小・伸縮しない。キャンバスより大きい場合は選んでもらう */
     handleLayerImport(input) {
         if (!input.files.length) return;
         const file = input.files[0];
         const reader = new FileReader();
         reader.onload = e => {
             const img = new Image();
-            img.onload = () => {
-                this.commitFloatingAndSave();
+            img.onload = async () => {
+                const imgW = img.naturalWidth || img.width;
+                const imgH = img.naturalHeight || img.height;
+                if (!(imgW >= 1 && imgH >= 1)) { uiNotify('画像の大きさを取得できませんでした'); return; }
+                let drawW = imgW, drawH = imgH;
+                if (imgW > this.width || imgH > this.height) {
+                    const fitScale = Math.min(this.width / imgW, this.height / imgH);
+                    const fitW = Math.max(1, Math.round(imgW * fitScale));
+                    const fitH = Math.max(1, Math.round(imgH * fitScale));
+                    const expandW = Math.max(this.width, imgW);
+                    const expandH = Math.max(this.height, imgH);
+                    let msg = '追加する画像（' + imgW + '×' + imgH + '）がキャンバス（' + this.width + '×' + this.height + '）より大きいです。\nどう追加しますか？';
+                    if (this.isLargeSize(expandW, expandH)) {
+                        msg += '\n' + this.largeSizeWarningText(expandW, expandH);
+                    }
+                    const choice = await uiChoice(msg, [
+                        'キャンバスを ' + expandW + '×' + expandH + ' に広げて原寸で追加',
+                        '原寸（' + imgW + '×' + imgH + '）のまま追加（はみ出した部分は切り取られます）',
+                        'キャンバスに収まる ' + fitW + '×' + fitH + ' に縮小して追加（' + imgW + '×' + imgH + ' → ' + fitW + '×' + fitH + '）'
+                    ], '追加をやめる');
+                    if (choice === null) return;
+                    this.commitFloatingAndSave();
+                    if (choice === 0) {
+                        if (!this.resizeAllLayers(expandW, expandH, 0, 0)) {
+                            uiNotify('このブラウザでは ' + expandW + '×' + expandH + ' のキャンバスを作れませんでした。追加していません');
+                            return;
+                        }
+                        this.resetView();
+                    } else if (choice === 2) {
+                        drawW = fitW; drawH = fitH;
+                    }
+                } else {
+                    this.commitFloatingAndSave();
+                }
                 const newLayer = this.createLayer(file.name);
-                newLayer.ctx.drawImage(img, 0, 0, this.width, this.height);
+                newLayer.ctx.imageSmoothingEnabled = false;
+                newLayer.ctx.drawImage(img, 0, 0, drawW, drawH);
                 this.frames[this.currentFrameIndex].layers.splice(this.currentLayerIndex + 1, 0, newLayer);
                 this.currentLayerIndex++;
                 this.updateUI();
@@ -5312,7 +5570,12 @@ class PixelApp {
         const W = this.width * scale, H = this.height * scale;
         const baseName = this.sanitizeFilename(this.currentProjectName);
         try {
-            if (W > 8192 || H > 8192) throw new Error('書き出しサイズが大きすぎます。拡大倍率を下げてください。');
+            if (!this.canAllocateCanvas(W, H)) {
+                throw new Error('このブラウザでは ' + W + '×' + H + ' の書き出し用キャンバスを作れません。拡大倍率を下げてください。');
+            }
+            if (fmt === 'gif' && (W > 65535 || H > 65535)) {
+                throw new Error('GIFは一辺65535pxまでです（書き出しサイズ ' + W + '×' + H + '）。');
+            }
             // 未確定の貼り付け・移動があれば確定してから書き出す
             this.commitFloatingAndSave();
             const renders = this.frames.map(f => {
@@ -5345,7 +5608,9 @@ class PixelApp {
                     uiNotify('マスの数が足りません（総コマ数 ' + renders.length + ' / 指定 ' + (cols * rows) + ' マス）');
                     return;
                 }
-                if (cols * W > 8192 || rows * H > 8192) throw new Error('シートが大きすぎます。列・行や拡大倍率を見直してください。');
+                if (!this.canAllocateCanvas(cols * W, rows * H)) {
+                    throw new Error('このブラウザではシート（' + (cols * W) + '×' + (rows * H) + '）を作れません。列・行や拡大倍率を見直してください。');
+                }
                 const sheet = document.createElement('canvas');
                 sheet.width = cols * W; sheet.height = rows * H;
                 const sx = sheet.getContext('2d');
