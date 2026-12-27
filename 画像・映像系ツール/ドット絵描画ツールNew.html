@@ -1209,7 +1209,14 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <option value="16">16倍</option>
         </select>
       </label>
-      <p class="hint">APNG・GIFの速さは、タイムラインのFPSに従います。未確定の貼り付け・移動は確定してから書き出します。PNG・APNGは色数に応じてパレット化するなど、すべての形式で同じ圧縮方式を使います。</p>
+      <label class="row-group">
+        <span class="field-label">PNG圧縮レベル</span>
+        <select id="exportCompression">
+          <option value="max" selected>最大圧縮（パレット化・ビット深度削減などを全部試して最小に）</option>
+          <option value="standard">標準（速い）</option>
+        </select>
+      </label>
+      <p class="hint">APNG・GIFの速さは、タイムラインのFPSに従います。未確定の貼り付け・移動は確定してから書き出します。PNG・APNGは色数に応じてパレット化するなど、すべての形式で同じ圧縮方式を使います。最大圧縮は大きな画像では少し時間がかかります。</p>
       <button class="btn-primary" onclick="app.exportProject()" style="width:100%">ダウンロード</button>
     </div>
   </div>
@@ -1372,6 +1379,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <dt>スプライトシート</dt><dd>全コマを格子状に並べたPNGと、位置を記録したXML（TextureAtlas形式）をZIPで保存します。列と行のマス数がコマ数以上になるよう指定してください。</dd>
           <dt>APNG</dt><dd>アニメーションPNGとして保存します。速さはタイムラインのFPSに従います。</dd>
           <dt>GIFアニメーション</dt><dd>GIFとして保存します。速さはFPSに従います。GIFは使える色数に制限があるため、色が多い絵では色が近似されます。</dd>
+          <dt>PNG圧縮レベル</dt><dd>PNG・APNGはすべて同じ自前圧縮で書き出します。「最大圧縮」はパレット化・ビット深度削減・グレースケール化などの候補を全部試して最も小さいものを選ぶため、ファイルが小さくなります（絵は劣化しません）。大きな画像で時間が気になる場合は「標準」を選んでください。</dd>
         </dl>
         <p>拡大倍率を上げると、ドットを崩さずに整数倍の大きさで書き出せます。未確定の貼り付け・移動がある場合は、書き出しの前に確定されます。</p>
       </section>
@@ -1659,28 +1667,49 @@ function pngChunk(type, data) {
    履歴・保存用レイヤー画像 / クリップボードのすべてをここへ通す。
    ブラウザ任せ（canvas.toBlob / toDataURL）と混ぜると、カラータイプ・
    フィルタ・圧縮方式が経路ごとにばらばらになるため使わない。
+   ロスレス範囲で可能な限り小さくする:
    - カラータイプ判定: 256色以内はパレット（3、PLTE/tRNS付き）、
-     全ピクセル不透明ならRGB（2）、それ以外はRGBA（6）。bit depthは8。
+     グレースケールは灰色（0）/灰色+透明度（4）、全不透明はRGB（2）、
+     透明が1色だけならRGB+tRNS、それ以外はRGBA（6）。
+   - ビット深度削減: パレット色数・灰色の階調に応じて1/2/4/8bitへ詰める。
    - 透明ピクセル（alpha=0）はRGB=0に統一する。
-   - フィルタは行ごとに5種を試し、符号付きバイト絶対値和が最小のものを選ぶ。
-   - DEFLATEは自前実装（LZ77 + ハフマン）。動的ハフマン / 固定ハフマン /
-     無圧縮のうち最も小さくなる方式を毎回選ぶ。 */
+   - フィルタは行ごとに5種を試して適応選択する（絶対値和／エントロピー）。
+   - DEFLATEは自前実装（LZ77 + ハフマン）。動的/固定/無圧縮から最小を選ぶ。
+   - 圧縮レベル: 'standard' は判定で決めた1候補を速く圧縮する
+     （履歴・サムネイル等）。'max' は全候補×フィルタ評価2方式を実際に
+     圧縮して最小のものを選び、DEFLATEの探索も深くする（書き出し用）。 */
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
-/* 色数・透明度からカラータイプを決める（APNGでは全コマ分を渡して共通化する） */
-function pngAnalyzeFormat(rgbaList) {
+/* 色数・透明度・グレースケールかどうか等を調べる（APNGでは全コマ分を渡して共通化する） */
+function pngAnalyze(rgbaList) {
     const colorMap = new Map();
-    let allOpaque = true;
     let overflow = false;
+    let allOpaque = true;       // 全ピクセル alpha=255
+    let allGray = true;         // 全ピクセル R=G=B
+    let alphaBinary = true;     // alpha が 0 / 255 のみ
+    let hasTransparent = false; // alpha=0 がある
+    let opaqueBlack = false;    // 不透明な黒 (0,0,0,255) がある（tRNS黒と衝突する）
+    let grayDiv17 = true, grayDiv85 = true, grayBinary = true; // 灰色の階調判定
     let lastKey = -1, lastCount = 0;
     const flushRun = () => { if (lastKey >= 0) colorMap.set(lastKey, (colorMap.get(lastKey) || 0) + lastCount); };
     for (const rgba of rgbaList) {
         for (let i = 0; i < rgba.length; i += 4) {
-            const a = rgba[i + 3];
-            if (a !== 255) allOpaque = false;
+            const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2], a = rgba[i + 3];
+            if (a !== 255) {
+                allOpaque = false;
+                if (a === 0) hasTransparent = true;
+                else alphaBinary = false;
+            }
+            if (r !== g || g !== b) allGray = false;
+            else {
+                if (r % 17 !== 0) grayDiv17 = false;
+                if (r % 85 !== 0) grayDiv85 = false;
+                if (r !== 0 && r !== 255) grayBinary = false;
+            }
+            if (a === 255 && r === 0 && g === 0 && b === 0) opaqueBlack = true;
             if (overflow) continue;
             // 透明ピクセルはRGBを0に揃えて1色として数える
-            const key = a === 0 ? 0 : ((rgba[i] << 24) | (rgba[i + 1] << 16) | (rgba[i + 2] << 8) | a) >>> 0;
+            const key = a === 0 ? 0 : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
             if (key === lastKey) { lastCount++; continue; }
             flushRun();
             lastKey = key; lastCount = 1;
@@ -1688,48 +1717,92 @@ function pngAnalyzeFormat(rgbaList) {
         }
     }
     flushRun();
+    let palette = null, indexMap = null;
     if (!overflow) {
         // よく使う色ほど小さいインデックスにし、フィルタ・圧縮を効かせる
-        const palette = [...colorMap.entries()].map(([key, count]) => ({ key, count }))
+        palette = [...colorMap.entries()].map(([key, count]) => ({ key, count }))
             .sort((x, y) => y.count - x.count);
-        const indexMap = new Map(palette.map((p, idx) => [p.key, idx]));
-        return { colorType: 3, bpp: 1, palette, indexMap };
+        indexMap = new Map(palette.map((p, idx) => [p.key, idx]));
     }
-    return allOpaque ? { colorType: 2, bpp: 3 } : { colorType: 6, bpp: 4 };
+    // 灰色として表せる最小ビット深度と、そのときの除数（255→1bit, 85→2bit, 17→4bit）
+    const grayDepth = grayBinary ? 1 : grayDiv85 ? 2 : grayDiv17 ? 4 : 8;
+    const grayScale = grayDepth === 1 ? 255 : grayDepth === 2 ? 85 : grayDepth === 4 ? 17 : 1;
+    return { palette, indexMap, allOpaque, allGray, alphaBinary, hasTransparent, opaqueBlack, grayDepth, grayScale };
 }
 
-/* PLTE / tRNS チャンク（パレット形式のときだけ） */
-function pngPaletteChunks(format) {
-    if (format.colorType !== 3) return [];
-    const plte = new Uint8Array(format.palette.length * 3);
-    let lastAlpha = -1;
-    format.palette.forEach((p, idx) => {
-        plte[idx * 3] = (p.key >>> 24) & 255;
-        plte[idx * 3 + 1] = (p.key >>> 16) & 255;
-        plte[idx * 3 + 2] = (p.key >>> 8) & 255;
-        if ((p.key & 255) !== 255) lastAlpha = idx;
-    });
-    const chunks = [pngChunk('PLTE', plte)];
-    if (lastAlpha >= 0) {
-        const trns = new Uint8Array(lastAlpha + 1);
-        for (let i = 0; i <= lastAlpha; i++) trns[i] = format.palette[i].key & 255;
-        chunks.push(pngChunk('tRNS', trns));
+/* 使えるカラータイプ候補を優先順に返す。standard は先頭だけ、max は全候補を試す */
+function pngFormatCandidates(an, level) {
+    const list = [];
+    if (an.palette) {
+        const n = an.palette.length;
+        const depth = n <= 2 ? 1 : n <= 4 ? 2 : n <= 16 ? 4 : 8;
+        list.push({ colorType: 3, bitDepth: depth, bpp: 1, palette: an.palette, indexMap: an.indexMap });
+        if (level === 'max' && depth < 8) {
+            list.push({ colorType: 3, bitDepth: 8, bpp: 1, palette: an.palette, indexMap: an.indexMap });
+        }
+    }
+    if (an.allGray) {
+        if (an.allOpaque) {
+            list.push({ colorType: 0, bitDepth: an.grayDepth, bpp: 1, grayScale: an.grayScale });
+        } else if (an.alphaBinary && !an.opaqueBlack) {
+            // 透明色（黒）をtRNSで表す。灰色1サンプルだけなので最も小さい
+            list.push({ colorType: 0, bitDepth: an.grayDepth, bpp: 1, grayScale: an.grayScale,
+                        trns: new Uint8Array([0, 0]) });
+            if (level === 'max') list.push({ colorType: 4, bitDepth: 8, bpp: 2 });
+        } else {
+            list.push({ colorType: 4, bitDepth: 8, bpp: 2 });
+        }
+    }
+    if (!an.allGray || level === 'max') {
+        if (an.allOpaque) {
+            list.push({ colorType: 2, bitDepth: 8, bpp: 3 });
+        } else if (an.alphaBinary && !an.opaqueBlack) {
+            list.push({ colorType: 2, bitDepth: 8, bpp: 3, trns: new Uint8Array(6) }); // 透明色=黒
+            if (level === 'max') list.push({ colorType: 6, bitDepth: 8, bpp: 4 });
+        } else {
+            list.push({ colorType: 6, bitDepth: 8, bpp: 4 });
+        }
+    }
+    return level === 'max' ? list : list.slice(0, 1);
+}
+
+/* PLTE / tRNS チャンク */
+function pngFormatChunks(format) {
+    const chunks = [];
+    if (format.colorType === 3) {
+        const plte = new Uint8Array(format.palette.length * 3);
+        let lastAlpha = -1;
+        format.palette.forEach((p, idx) => {
+            plte[idx * 3] = (p.key >>> 24) & 255;
+            plte[idx * 3 + 1] = (p.key >>> 16) & 255;
+            plte[idx * 3 + 2] = (p.key >>> 8) & 255;
+            if ((p.key & 255) !== 255) lastAlpha = idx;
+        });
+        chunks.push(pngChunk('PLTE', plte));
+        if (lastAlpha >= 0) {
+            const trns = new Uint8Array(lastAlpha + 1);
+            for (let i = 0; i <= lastAlpha; i++) trns[i] = format.palette[i].key & 255;
+            chunks.push(pngChunk('tRNS', trns));
+        }
+    } else if (format.trns) {
+        chunks.push(pngChunk('tRNS', format.trns));
     }
     return chunks;
 }
 
-function pngIhdrChunk(w, h, colorType) {
+function pngIhdrChunk(w, h, format) {
     const ihdr = new Uint8Array(13);
     const dv = new DataView(ihdr.buffer);
     dv.setUint32(0, w); dv.setUint32(4, h);
-    ihdr[8] = 8;          // bit depth
-    ihdr[9] = colorType;  // 2=RGB / 3=パレット / 6=RGBA
+    ihdr[8] = format.bitDepth;
+    ihdr[9] = format.colorType; // 0=灰色 / 2=RGB / 3=パレット / 4=灰色+透明度 / 6=RGBA
     // 圧縮方式・フィルタ方式・インタレースはすべて0（標準）
     return pngChunk('IHDR', ihdr);
 }
 
-/* 1行分のフィルタ適用とスコア（符号付きバイトの絶対値和。小さいほど圧縮が効く） */
-function pngFilterRow(filter, cur, prev, bpp, out, limit) {
+/* 1行分のフィルタ適用とスコア（小さいほど圧縮が効く見込み）。
+   msad: 符号付きバイトの絶対値和。entropy: 出現分布から見積もる符号量。 */
+function pngFilterRow(filter, cur, prev, bpp, out, limit, scoreMode) {
     let score = 0;
     for (let x = 0; x < cur.length; x++) {
         const left = x >= bpp ? cur[x - bpp] : 0;
@@ -1746,16 +1819,25 @@ function pngFilterRow(filter, cur, prev, bpp, out, limit) {
         }
         const v = (cur[x] - pred) & 255;
         out[x] = v;
-        score += v < 128 ? v : 256 - v;
-        if (score >= limit) return score; // 既存の最良を超えたら打ち切る
+        if (scoreMode === 'msad') {
+            score += v < 128 ? v : 256 - v;
+            if (score >= limit) return score; // 既存の最良を超えたら打ち切る
+        }
+    }
+    if (scoreMode === 'entropy') {
+        const freq = new Uint32Array(256);
+        for (let x = 0; x < out.length; x++) freq[out[x]]++;
+        let bits = 0;
+        for (let s = 0; s < 256; s++) if (freq[s]) bits -= freq[s] * Math.log2(freq[s]);
+        return bits;
     }
     return score;
 }
 
 /* RGBA列を、カラータイプ変換＋行ごとの適応フィルタ済みスキャンライン列にする */
-function pngFilteredRaw(rgba, w, h, format) {
-    const bpp = format.bpp;
-    const rowBytes = w * bpp;
+function pngFilteredRaw(rgba, w, h, format, scoreMode) {
+    const packed = (format.colorType === 3 || format.colorType === 0) && format.bitDepth < 8;
+    const rowBytes = packed ? Math.ceil(w * format.bitDepth / 8) : w * format.bpp;
     const raw = new Uint8Array(h * (1 + rowBytes));
     const cur = new Uint8Array(rowBytes);
     let prev = null;
@@ -1765,18 +1847,40 @@ function pngFilteredRaw(rgba, w, h, format) {
                         new Uint8Array(rowBytes), new Uint8Array(rowBytes)];
     for (let y = 0; y < h; y++) {
         const src = y * w * 4;
-        if (format.colorType === 3) {
+        if (format.colorType === 3 || format.colorType === 0) {
+            // 1ピクセル1サンプル（パレット番号 or 灰色値）。8bit未満は詰め込む
+            let bitPos = 0;
+            if (packed) cur.fill(0);
             for (let x = 0; x < w; x++) {
                 const i = src + x * 4;
-                const a = rgba[i + 3];
-                const key = a === 0 ? 0 : ((rgba[i] << 24) | (rgba[i + 1] << 16) | (rgba[i + 2] << 8) | a) >>> 0;
-                if (key !== lastKey) { lastKey = key; lastIdx = format.indexMap.get(key); }
-                cur[x] = lastIdx;
+                let sample;
+                if (format.colorType === 3) {
+                    const a = rgba[i + 3];
+                    const key = a === 0 ? 0 : ((rgba[i] << 24) | (rgba[i + 1] << 16) | (rgba[i + 2] << 8) | a) >>> 0;
+                    if (key !== lastKey) { lastKey = key; lastIdx = format.indexMap.get(key); }
+                    sample = lastIdx;
+                } else {
+                    sample = rgba[i + 3] === 0 ? 0 : rgba[i] / format.grayScale;
+                }
+                if (packed) {
+                    const shift = 8 - format.bitDepth - (bitPos % 8);
+                    cur[bitPos >> 3] |= sample << shift;
+                    bitPos += format.bitDepth;
+                } else {
+                    cur[x] = sample;
+                }
+            }
+        } else if (format.colorType === 4) {
+            for (let x = 0, o = 0; x < w; x++, o += 2) {
+                const i = src + x * 4;
+                cur[o] = rgba[i + 3] === 0 ? 0 : rgba[i];
+                cur[o + 1] = rgba[i + 3];
             }
         } else if (format.colorType === 2) {
             for (let x = 0, o = 0; x < w; x++, o += 3) {
                 const i = src + x * 4;
-                cur[o] = rgba[i]; cur[o + 1] = rgba[i + 1]; cur[o + 2] = rgba[i + 2];
+                if (rgba[i + 3] === 0) { cur[o] = 0; cur[o + 1] = 0; cur[o + 2] = 0; }
+                else { cur[o] = rgba[i]; cur[o + 1] = rgba[i + 1]; cur[o + 2] = rgba[i + 2]; }
             }
         } else {
             for (let x = 0, o = 0; x < w; x++, o += 4) {
@@ -1787,7 +1891,7 @@ function pngFilteredRaw(rgba, w, h, format) {
         }
         let bestFilter = 0, bestScore = Infinity;
         for (let f = 0; f < 5; f++) {
-            const score = pngFilterRow(f, cur, prev, bpp, candidates[f], bestScore);
+            const score = pngFilterRow(f, cur, prev, format.bpp, candidates[f], bestScore, scoreMode || 'msad');
             if (score < bestScore) { bestScore = score; bestFilter = f; }
         }
         const dst = y * (1 + rowBytes);
@@ -1806,7 +1910,7 @@ const DEFLATE_DIST_BASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,51
 const DEFLATE_DIST_EXTRA = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
 
 /* LZ77トークン化（ハッシュチェーン＋1文字先読みの遅延マッチ） */
-function deflateTokenize(bytes) {
+function deflateTokenize(bytes, maxChain) {
     const n = bytes.length;
     const lit = [], litExtra = [], litExtraBits = [];
     const dist = [], distExtra = [], distExtraBits = [];
@@ -1846,7 +1950,6 @@ function deflateTokenize(bytes) {
         const maxLen = Math.min(258, n - i);
         let cand = head[hashAt(i)];
         let chain = 0;
-        const maxChain = 32;
         while (cand >= 0 && i - cand <= 32768 && chain < maxChain) {
             if (bytes[cand + bestLen] === bytes[i + bestLen]) {
                 let len = 0;
@@ -2021,9 +2124,15 @@ function deflateDynamicHeader(litLengths, distLengths) {
     return { hlit, hdist, hclen, order, rle, clLengths, headerBits };
 }
 
-/* zlib形式（2バイトヘッダ + DEFLATE + Adler32）へ圧縮する */
-function deflateZlib(bytes) {
-    const tokens = deflateTokenize(bytes);
+/* zlib形式（2バイトヘッダ + DEFLATE + Adler32）へ圧縮する。
+   max では探索チェーンを深くする（大きい入力ほど上限を下げて時間を抑える） */
+function deflateZlib(bytes, level) {
+    let maxChain = 32;
+    if (level === 'max') {
+        const n = bytes.length;
+        maxChain = n <= 32768 ? 2048 : n <= 131072 ? 1024 : n <= 524288 ? 256 : n <= 2097152 ? 128 : 64;
+    }
+    const tokens = deflateTokenize(bytes, maxChain);
     // 距離符号が0〜1種類のときは未使用符号を足して完全符号にする
     const usedDist = tokens.distFreq.filter(f => f > 0).length;
     if (usedDist < 2) tokens.distFreq[tokens.distFreq[0] === 0 ? 0 : 1] += 1;
@@ -2098,13 +2207,31 @@ function canvasRgba(canvas) {
         .getImageData(0, 0, canvas.width, canvas.height).data;
 }
 
-function encodePngBytes(canvas) {
+/* 候補フォーマット×フィルタ評価方式を実際に圧縮し、最小の組み合わせを選ぶ。
+   rgbaList が複数（APNG）の場合は全コマ合計で比較し、形式を共通化する */
+function pngEncodeBest(rgbaList, w, h, level) {
+    const analysis = pngAnalyze(rgbaList);
+    const formats = pngFormatCandidates(analysis, level);
+    const scoreModes = level === 'max' ? ['msad', 'entropy'] : ['msad'];
+    let best = null;
+    for (const format of formats) {
+        const chunkBytes = pngFormatChunks(format).reduce((s, c) => s + c.length, 0);
+        for (const scoreMode of scoreModes) {
+            const compressed = rgbaList.map(rgba =>
+                deflateZlib(pngFilteredRaw(rgba, w, h, format, scoreMode), level));
+            const total = chunkBytes + compressed.reduce((s, c) => s + c.length, 0);
+            if (!best || total < best.total) best = { format, compressed, total };
+        }
+    }
+    return best;
+}
+
+function encodePngBytes(canvas, level) {
     const w = canvas.width, h = canvas.height;
-    const rgba = canvasRgba(canvas);
-    const format = pngAnalyzeFormat([rgba]);
-    const parts = [PNG_SIGNATURE, pngIhdrChunk(w, h, format.colorType),
-                   ...pngPaletteChunks(format),
-                   pngChunk('IDAT', deflateZlib(pngFilteredRaw(rgba, w, h, format))),
+    const best = pngEncodeBest([canvasRgba(canvas)], w, h, level || 'standard');
+    const parts = [PNG_SIGNATURE, pngIhdrChunk(w, h, best.format),
+                   ...pngFormatChunks(best.format),
+                   pngChunk('IDAT', best.compressed[0]),
                    pngChunk('IEND', new Uint8Array(0))];
     const total = parts.reduce((s, p) => s + p.length, 0);
     const out = new Uint8Array(total);
@@ -2113,12 +2240,12 @@ function encodePngBytes(canvas) {
     return out;
 }
 
-function encodePngBlob(canvas) {
-    return new Blob([encodePngBytes(canvas)], { type: 'image/png' });
+function encodePngBlob(canvas, level) {
+    return new Blob([encodePngBytes(canvas, level)], { type: 'image/png' });
 }
 
 function encodePngDataURL(canvas) {
-    const bytes = encodePngBytes(canvas);
+    const bytes = encodePngBytes(canvas, 'standard');
     let bin = '';
     for (let i = 0; i < bytes.length; i += 32768) {
         bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
@@ -2127,17 +2254,17 @@ function encodePngDataURL(canvas) {
 }
 
 /* ----- APNG（PNGと同じ判定・フィルタ・圧縮。カラータイプは全コマ共通） ----- */
-function encodeApngBlob(canvases, delayMs) {
+function encodeApngBlob(canvases, delayMs, level) {
     const W = canvases[0].width, H = canvases[0].height;
     const rgbaList = canvases.map(c => canvasRgba(c));
-    const format = pngAnalyzeFormat(rgbaList);
-    const parts = [PNG_SIGNATURE, pngIhdrChunk(W, H, format.colorType)];
+    const best = pngEncodeBest(rgbaList, W, H, level || 'standard');
+    const parts = [PNG_SIGNATURE, pngIhdrChunk(W, H, best.format)];
     const actl = new Uint8Array(8);
     const ac = new DataView(actl.buffer);
     ac.setUint32(0, canvases.length);
     ac.setUint32(4, 0); // 無限ループ
     parts.push(pngChunk('acTL', actl));
-    parts.push(...pngPaletteChunks(format));
+    parts.push(...pngFormatChunks(best.format));
     let seq = 0;
     const delayNum = Math.max(1, Math.min(65535, Math.round(delayMs)));
     for (let i = 0; i < canvases.length; i++) {
@@ -2150,7 +2277,7 @@ function encodeApngBlob(canvases, delayMs) {
         fctl[24] = 1; // dispose: 背景色（透明）に戻す
         fctl[25] = 0; // blend: 置換
         parts.push(pngChunk('fcTL', fctl));
-        const compressed = deflateZlib(pngFilteredRaw(rgbaList[i], W, H, format));
+        const compressed = best.compressed[i];
         if (i === 0) {
             parts.push(pngChunk('IDAT', compressed));
         } else {
@@ -6579,6 +6706,7 @@ class PixelApp {
         const fmt = document.getElementById('exportFormat').value;
         const fps = Math.min(60, Math.max(1, parseInt(document.getElementById('fps').value) || 12));
         const scale = Math.max(1, parseInt(document.getElementById('exportScale').value) || 1);
+        const compression = document.getElementById('exportCompression').value === 'standard' ? 'standard' : 'max';
         const W = this.width * scale, H = this.height * scale;
         const baseName = this.sanitizeFilename(this.currentProjectName);
         try {
@@ -6604,13 +6732,22 @@ class PixelApp {
                 return c;
             });
 
+            if (fmt !== 'gif' && compression === 'max') {
+                // 最大圧縮は時間がかかることがあるため、先に知らせて描画を譲る
+                uiNotify('最大圧縮で書き出し中…');
+                await new Promise(r => setTimeout(r, 30));
+            }
             if (fmt === 'png_single') {
-                downloadBlob(encodePngBlob(renders[this.currentFrameIndex]), baseName + '.png');
+                downloadBlob(encodePngBlob(renders[this.currentFrameIndex], compression), baseName + '.png');
             } else if (fmt === 'zip_seq') {
                 // 連番画像 0始まり (frame_0.png, frame_1.png)
                 const files = [];
                 for (let i = 0; i < renders.length; i++) {
-                    files.push({ name: 'frame_' + i + '.png', data: encodePngBlob(renders[i]) });
+                    if (compression === 'max' && renders.length > 1) {
+                        uiNotify('最大圧縮で書き出し中… ' + (i + 1) + ' / ' + renders.length + ' コマ');
+                        await new Promise(r => setTimeout(r, 0));
+                    }
+                    files.push({ name: 'frame_' + i + '.png', data: encodePngBlob(renders[i], compression) });
                 }
                 downloadBlob(await makeZipBlob(files), baseName + '-frames.zip');
             } else if (fmt === 'spritesheet') {
@@ -6635,12 +6772,12 @@ class PixelApp {
                 });
                 xml += '</TextureAtlas>';
                 const zip = await makeZipBlob([
-                    { name: 'sheet.png', data: encodePngBlob(sheet) },
+                    { name: 'sheet.png', data: encodePngBlob(sheet, compression) },
                     { name: 'sheet.xml', data: xml }
                 ]);
                 downloadBlob(zip, baseName + '-spritesheet.zip');
             } else if (fmt === 'apng') {
-                downloadBlob(await encodeApngBlob(renders, 1000 / fps), baseName + '-anim.png');
+                downloadBlob(encodeApngBlob(renders, 1000 / fps, compression), baseName + '-anim.png');
             } else if (fmt === 'gif') {
                 downloadBlob(encodeGifBlob(renders, 1000 / fps), baseName + '.gif');
             }
