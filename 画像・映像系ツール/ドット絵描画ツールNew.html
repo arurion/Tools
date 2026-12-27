@@ -1420,6 +1420,12 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
 function escHtml(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+/* 保存・取込データ由来のサムネイルは、属性へ埋め込む前に
+   base64画像データURLの形に厳密に一致するものだけ通す
+   （引用符混入による属性破壊・スクリプト実行を防ぐ） */
+function validThumbnail(v) {
+    return (typeof v === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) ? v : '';
+}
 function uiNotify(msg) {
     const t = document.getElementById('copyToast');
     t.textContent = msg;
@@ -2616,7 +2622,7 @@ class PixelApp {
             width: projData.width || 32,
             height: projData.height || 32,
             updatedAt: Date.now(),
-            thumbnail: (meta && /^data:image\//.test(meta.thumbnail || '')) ? meta.thumbnail : undefined
+            thumbnail: validThumbnail(meta && meta.thumbnail) || undefined
         };
         this.projectListCache.unshift(newMeta);
         this.projectDataCache.set(newId, this.cloneData(projData));
@@ -2767,7 +2773,7 @@ class PixelApp {
             card.className = `project-card ${p.id === this.currentProjectId ? 'active' : ''}`;
             const dateStr = new Date(p.updatedAt).toLocaleDateString();
             card.innerHTML = `
-                <img class="project-thumb" src="${/^data:image\//.test(p.thumbnail || '') ? p.thumbnail : ''}" alt="">
+                <img class="project-thumb" src="${escHtml(validThumbnail(p.thumbnail))}" alt="">
                 <div class="project-name" title="${escHtml(p.name)}">${escHtml(p.name)}</div>
                 <div class="project-meta">${p.width}×${p.height} | ${dateStr}</div>
                 <div style="display:flex; gap:3px; margin-top:3px;" onclick="event.stopPropagation()">
