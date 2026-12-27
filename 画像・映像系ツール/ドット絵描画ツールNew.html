@@ -193,6 +193,13 @@ button.wide{width:100%;justify-content:flex-start}
 .row-group{display:flex;flex-direction:column;gap:8px}
 .inline-row{display:flex;align-items:center;gap:6px}
 .hint{font-size:12px;color:var(--text-sub);margin:0}
+button:disabled{opacity:.5;cursor:default}
+.export-progress{display:flex;flex-direction:column;gap:6px}
+.export-progress[hidden]{display:none}
+.export-progress-track{height:8px;border-radius:4px;background:rgb(var(--accent)/.18);overflow:hidden}
+#exportProgressFill{height:100%;width:0;background:rgb(var(--accent-strong));border-radius:4px;transition:width .15s ease}
+.export-progress-row{display:flex;align-items:center;gap:8px}
+#exportProgressLabel{font-size:12px;color:var(--text-sub);flex:1;min-width:0}
 
 /* 折りたたみグループ（ファイル / キャンバス / ショートカット） */
 details.group{border-top:1px solid var(--edge);padding-top:2px}
@@ -1182,7 +1189,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
   <div class="modal-window" role="dialog" aria-label="書き出し">
     <div class="modal-header">
       <span class="modal-title"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>書き出し</span>
-      <button class="icon-only" onclick="document.getElementById('exportModal').style.display='none'" aria-label="閉じる"><svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <button class="icon-only" id="exportCloseBtn" onclick="document.getElementById('exportModal').style.display='none'" aria-label="閉じる"><svg aria-hidden="true" class="icon icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
     <div class="modal-body">
       <label class="row-group">
@@ -1213,11 +1220,19 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
         <span class="field-label">PNG圧縮レベル</span>
         <select id="exportCompression">
           <option value="max" selected>最大圧縮（パレット化・ビット深度削減などを全部試して最小に）</option>
+          <option value="extreme">極限圧縮（Zopfli相当の最適化。最も小さいが時間がかかる）</option>
           <option value="standard">標準（速い）</option>
         </select>
       </label>
-      <p class="hint">APNG・GIFの速さは、タイムラインのFPSに従います。未確定の貼り付け・移動は確定してから書き出します。PNG・APNGは色数に応じてパレット化するなど、すべての形式で同じ圧縮方式を使います。最大圧縮は大きな画像では少し時間がかかります。</p>
-      <button class="btn-primary" onclick="app.exportProject()" style="width:100%">ダウンロード</button>
+      <p class="hint">APNG・GIFの速さは、タイムラインのFPSに従います。未確定の貼り付け・移動は確定してから書き出します。PNG・APNGは色数に応じてパレット化するなど、すべての形式で同じ圧縮方式を使います。最大圧縮は大きな画像では少し時間がかかります。極限圧縮は最適な圧縮分割を探索するためさらに小さくなりますが、数秒〜数十秒かかることがあります（進捗表示が出て、途中でキャンセルできます）。圧縮レベルはGIFには影響しません。</p>
+      <div class="export-progress" id="exportProgress" hidden>
+        <div class="export-progress-track"><div id="exportProgressFill"></div></div>
+        <div class="export-progress-row">
+          <span id="exportProgressLabel" role="status">極限圧縮の準備中…</span>
+          <button id="exportCancelBtn" onclick="app.cancelExport()">キャンセル</button>
+        </div>
+      </div>
+      <button class="btn-primary" id="exportDownloadBtn" onclick="app.exportProject()" style="width:100%">ダウンロード</button>
     </div>
   </div>
 </div>
@@ -1379,7 +1394,7 @@ html[data-theme="dark"] #overlayBtn{background:rgb(24 38 62/.97)}
           <dt>スプライトシート</dt><dd>全コマを格子状に並べたPNGと、位置を記録したXML（TextureAtlas形式）をZIPで保存します。列と行のマス数がコマ数以上になるよう指定してください。</dd>
           <dt>APNG</dt><dd>アニメーションPNGとして保存します。速さはタイムラインのFPSに従います。</dd>
           <dt>GIFアニメーション</dt><dd>GIFとして保存します。速さはFPSに従います。GIFは使える色数に制限があるため、色が多い絵では色が近似されます。</dd>
-          <dt>PNG圧縮レベル</dt><dd>PNG・APNGはすべて同じ自前圧縮で書き出します。「最大圧縮」はパレット化・ビット深度削減・グレースケール化などの候補を全部試して最も小さいものを選ぶため、ファイルが小さくなります（絵は劣化しません）。大きな画像で時間が気になる場合は「標準」を選んでください。</dd>
+          <dt>PNG圧縮レベル</dt><dd>PNG・APNGはすべて同じ自前圧縮で書き出します。「最大圧縮」はパレット化・ビット深度削減・グレースケール化などの候補を全部試して最も小さいものを選ぶため、ファイルが小さくなります（絵は劣化しません）。「極限圧縮」はZopfli相当の最適化（最適な圧縮分割の探索・フィルタ全探索・パレット順序の最適化）で最大圧縮よりさらに小さくしますが、数秒〜数十秒かかることがあります。進捗が表示され、途中でキャンセルできます。大きな画像で時間が気になる場合は「標準」を選んでください。圧縮レベルはGIFには影響しません。</dd>
         </dl>
         <p>拡大倍率を上げると、ドットを崩さずに整数倍の大きさで書き出せます。未確定の貼り付け・移動がある場合は、書き出しの前に確定されます。</p>
       </section>
@@ -1677,7 +1692,10 @@ function pngChunk(type, data) {
    - DEFLATEは自前実装（LZ77 + ハフマン）。動的/固定/無圧縮から最小を選ぶ。
    - 圧縮レベル: 'standard' は判定で決めた1候補を速く圧縮する
      （履歴・サムネイル等）。'max' は全候補×フィルタ評価2方式を実際に
-     圧縮して最小のものを選び、DEFLATEの探索も深くする（書き出し用）。 */
+     圧縮して最小のものを選び、DEFLATEの探索も深くする（書き出し用）。
+     'extreme'（極限圧縮）は候補をフィルタ全探索・パレット順序最適化まで
+     広げ、勝った候補をZopfli相当の最適化DEFLATEで圧縮し直す（書き出し
+     専用・非同期。進捗表示とキャンセル対応）。 */
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 
 /* 色数・透明度・グレースケールかどうか等を調べる（APNGでは全コマ分を渡して共通化する） */
@@ -1691,6 +1709,7 @@ function pngAnalyze(rgbaList) {
     let opaqueBlack = false;    // 不透明な黒 (0,0,0,255) がある（tRNS黒と衝突する）
     let grayDiv17 = true, grayDiv85 = true, grayBinary = true; // 灰色の階調判定
     let lastKey = -1, lastCount = 0;
+    const firstSeen = new Map(); // 色の初出順（パレット順序候補に使う）
     const flushRun = () => { if (lastKey >= 0) colorMap.set(lastKey, (colorMap.get(lastKey) || 0) + lastCount); };
     for (const rgba of rgbaList) {
         for (let i = 0; i < rgba.length; i += 4) {
@@ -1712,6 +1731,7 @@ function pngAnalyze(rgbaList) {
             const key = a === 0 ? 0 : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
             if (key === lastKey) { lastCount++; continue; }
             flushRun();
+            if (!firstSeen.has(key)) firstSeen.set(key, firstSeen.size);
             lastKey = key; lastCount = 1;
             if (!colorMap.has(key) && colorMap.size >= 256) { overflow = true; lastKey = -1; lastCount = 0; }
         }
@@ -1720,7 +1740,7 @@ function pngAnalyze(rgbaList) {
     let palette = null, indexMap = null;
     if (!overflow) {
         // よく使う色ほど小さいインデックスにし、フィルタ・圧縮を効かせる
-        palette = [...colorMap.entries()].map(([key, count]) => ({ key, count }))
+        palette = [...colorMap.entries()].map(([key, count]) => ({ key, count, first: firstSeen.get(key) || 0 }))
             .sort((x, y) => y.count - x.count);
         indexMap = new Map(palette.map((p, idx) => [p.key, idx]));
     }
@@ -1732,12 +1752,13 @@ function pngAnalyze(rgbaList) {
 
 /* 使えるカラータイプ候補を優先順に返す。standard は先頭だけ、max は全候補を試す */
 function pngFormatCandidates(an, level) {
+    const deep = level === 'max' || level === 'extreme';
     const list = [];
     if (an.palette) {
         const n = an.palette.length;
         const depth = n <= 2 ? 1 : n <= 4 ? 2 : n <= 16 ? 4 : 8;
         list.push({ colorType: 3, bitDepth: depth, bpp: 1, palette: an.palette, indexMap: an.indexMap });
-        if (level === 'max' && depth < 8) {
+        if (deep && depth < 8) {
             list.push({ colorType: 3, bitDepth: 8, bpp: 1, palette: an.palette, indexMap: an.indexMap });
         }
     }
@@ -1748,22 +1769,22 @@ function pngFormatCandidates(an, level) {
             // 透明色（黒）をtRNSで表す。灰色1サンプルだけなので最も小さい
             list.push({ colorType: 0, bitDepth: an.grayDepth, bpp: 1, grayScale: an.grayScale,
                         trns: new Uint8Array([0, 0]) });
-            if (level === 'max') list.push({ colorType: 4, bitDepth: 8, bpp: 2 });
+            if (deep) list.push({ colorType: 4, bitDepth: 8, bpp: 2 });
         } else {
             list.push({ colorType: 4, bitDepth: 8, bpp: 2 });
         }
     }
-    if (!an.allGray || level === 'max') {
+    if (!an.allGray || deep) {
         if (an.allOpaque) {
             list.push({ colorType: 2, bitDepth: 8, bpp: 3 });
         } else if (an.alphaBinary && !an.opaqueBlack) {
             list.push({ colorType: 2, bitDepth: 8, bpp: 3, trns: new Uint8Array(6) }); // 透明色=黒
-            if (level === 'max') list.push({ colorType: 6, bitDepth: 8, bpp: 4 });
+            if (deep) list.push({ colorType: 6, bitDepth: 8, bpp: 4 });
         } else {
             list.push({ colorType: 6, bitDepth: 8, bpp: 4 });
         }
     }
-    return level === 'max' ? list : list.slice(0, 1);
+    return deep ? list : list.slice(0, 1);
 }
 
 /* PLTE / tRNS チャンク */
@@ -1845,6 +1866,8 @@ function pngFilteredRaw(rgba, w, h, format, scoreMode) {
     let lastKey = -1, lastIdx = 0;
     const candidates = [new Uint8Array(rowBytes), new Uint8Array(rowBytes), new Uint8Array(rowBytes),
                         new Uint8Array(rowBytes), new Uint8Array(rowBytes)];
+    // 'uniform0'〜'uniform4': 全行同じフィルタ（極限圧縮のフィルタ全探索用）
+    const uniformFilter = scoreMode && scoreMode.startsWith('uniform') ? Number(scoreMode.slice(7)) : -1;
     for (let y = 0; y < h; y++) {
         const src = y * w * 4;
         if (format.colorType === 3 || format.colorType === 0) {
@@ -1889,14 +1912,23 @@ function pngFilteredRaw(rgba, w, h, format, scoreMode) {
                 else { cur[o] = rgba[i]; cur[o + 1] = rgba[i + 1]; cur[o + 2] = rgba[i + 2]; cur[o + 3] = rgba[i + 3]; }
             }
         }
-        let bestFilter = 0, bestScore = Infinity;
-        for (let f = 0; f < 5; f++) {
-            const score = pngFilterRow(f, cur, prev, format.bpp, candidates[f], bestScore, scoreMode || 'msad');
-            if (score < bestScore) { bestScore = score; bestFilter = f; }
+        let filterByte, filteredRow;
+        if (uniformFilter >= 0) {
+            pngFilterRow(uniformFilter, cur, prev, format.bpp, candidates[0], Infinity, 'none');
+            filterByte = uniformFilter;
+            filteredRow = candidates[0];
+        } else {
+            let bestFilter = 0, bestScore = Infinity;
+            for (let f = 0; f < 5; f++) {
+                const score = pngFilterRow(f, cur, prev, format.bpp, candidates[f], bestScore, scoreMode || 'msad');
+                if (score < bestScore) { bestScore = score; bestFilter = f; }
+            }
+            filterByte = bestFilter;
+            filteredRow = candidates[bestFilter];
         }
         const dst = y * (1 + rowBytes);
-        raw[dst] = bestFilter;
-        raw.set(candidates[bestFilter], dst + 1);
+        raw[dst] = filterByte;
+        raw.set(filteredRow, dst + 1);
         prevBuf.set(cur);
         prev = prevBuf;
     }
@@ -2201,6 +2233,408 @@ function deflateZlib(bytes, level) {
     return out;
 }
 
+/* ----- 極限圧縮（Zopfli相当の最適化DEFLATE） -----
+   最適LZ77分割（動的計画法）＋ハフマン符号長の反復精緻化＋ブロック分割で、
+   DEFLATE互換のまま最大圧縮よりさらに小さくする。書き出し専用で、
+   進捗表示とキャンセルに対応し、分割処理でUIを固まらせない。
+   結果は常に対象データの最大圧縮結果と比較し、小さい方を返すため、
+   最大圧縮より大きくなることはない。ロスレス（完全透明ピクセルの
+   RGB=0統一は他レベルと同じ）。 */
+class ExportCancelledError extends Error {
+    constructor() { super('キャンセルされました'); this.name = 'ExportCancelledError'; }
+}
+function throwIfCancelled(token) {
+    if (token && token.cancelled) throw new ExportCancelledError();
+}
+function yieldToUi() {
+    return new Promise(r => setTimeout(r, 0));
+}
+
+/* 長さ→シンボル／追加ビット、距離→シンボル／追加ビットの対応表 */
+const DEFLATE_LEN_SYM = new Uint16Array(259);
+const DEFLATE_LEN_SYM_EXTRA = new Uint8Array(259);
+for (let len = 3; len <= 258; len++) {
+    let li = 28;
+    while (li > 0 && DEFLATE_LEN_BASE[li] > len) li--;
+    DEFLATE_LEN_SYM[len] = 257 + li;
+    DEFLATE_LEN_SYM_EXTRA[len] = DEFLATE_LEN_EXTRA[li];
+}
+const DEFLATE_DIST_SYM = new Uint8Array(32769);
+const DEFLATE_DIST_SYM_EXTRA = new Uint8Array(32769);
+for (let d = 1; d <= 32768; d++) {
+    let di = 29;
+    while (di > 0 && DEFLATE_DIST_BASE[di] > d) di--;
+    DEFLATE_DIST_SYM[d] = di;
+    DEFLATE_DIST_SYM_EXTRA[d] = DEFLATE_DIST_EXTRA[di];
+}
+
+/* 全位置のマッチ候補を列挙する（反復で使い回すため一度だけ計算）。
+   候補は距離の小さい順に見つかるため、長さが伸びた点だけを
+   ブレークポイント (長さ, 距離) として残せば十分（短くて遠い候補は支配される）。 */
+async function deflateFindMatches(bytes, maxChain, opts) {
+    const n = bytes.length;
+    const maxLen = new Uint16Array(n);
+    const bpOffset = new Int32Array(n + 1);
+    const bpLen = [];
+    const bpDist = [];
+    const HASH_SIZE = 1 << 15;
+    const head = new Int32Array(HASH_SIZE).fill(-1);
+    const prev = new Int32Array(n).fill(-1);
+    const hashAt = i => ((bytes[i] << 10) ^ (bytes[i + 1] << 5) ^ bytes[i + 2]) & (HASH_SIZE - 1);
+    let lastYield = performance.now();
+    for (let i = 0; i < n; i++) {
+        bpOffset[i] = bpLen.length;
+        if (i + 2 < n) {
+            const limit = Math.min(258, n - i);
+            let best = 0;
+            let cand = head[hashAt(i)];
+            let chain = 0;
+            let chainLimit = maxChain;
+            while (cand >= 0 && i - cand <= 32768 && chain < chainLimit) {
+                // 現在の最長を超えられない候補は全比較せず飛ばす
+                if (best < limit && bytes[cand + best] === bytes[i + best]) {
+                    let len = 0;
+                    while (len < limit && bytes[cand + len] === bytes[i + len]) len++;
+                    if (len >= 3 && len > best) {
+                        best = len;
+                        bpLen.push(len);
+                        bpDist.push(i - cand);
+                        if (len >= limit) break;
+                        // 長いマッチが見つかったら残りの探索を絞る（品質への影響は小さい）
+                        if (len >= 192) chainLimit = Math.min(chainLimit, chain + 256);
+                        else if (len >= 96) chainLimit = Math.min(chainLimit, chain + 1024);
+                    }
+                }
+                cand = prev[cand];
+                chain++;
+            }
+            maxLen[i] = best;
+            const h = hashAt(i);
+            prev[i] = head[h];
+            head[h] = i;
+        }
+        if ((i & 8191) === 8191) {
+            throwIfCancelled(opts.token);
+            const now = performance.now();
+            if (now - lastYield > 24) {
+                lastYield = now;
+                if (opts.onProgress) opts.onProgress(0.30 * (i / n), 'マッチ探索中');
+                await yieldToUi();
+            }
+        }
+    }
+    bpOffset[n] = bpLen.length;
+    return { maxLen, bpOffset, bpLen: Uint16Array.from(bpLen), bpDist: Uint16Array.from(bpDist) };
+}
+
+/* 与えられた符号コストで最適なLZ77分割を動的計画法で求める */
+async function deflateOptimalParse(bytes, matches, litCost, distCost, lenCost, opts) {
+    const n = bytes.length;
+    const dp = new Float64Array(n + 1).fill(Infinity);
+    const prevPos = new Int32Array(n + 1).fill(-1);
+    const prevDist = new Uint16Array(n + 1);
+    dp[0] = 0;
+    const { maxLen, bpOffset, bpLen, bpDist } = matches;
+    // ブレークポイント区間ごとの「その長さ以上で最安の距離コスト」
+    const segCost = new Float64Array(260);
+    const segDist = new Uint16Array(260);
+    let lastYield = performance.now();
+    for (let i = 0; i < n; i++) {
+        const base = dp[i];
+        if (base === Infinity) continue;
+        const litTotal = base + litCost[bytes[i]];
+        if (litTotal < dp[i + 1]) {
+            dp[i + 1] = litTotal;
+            prevPos[i + 1] = i;
+            prevDist[i + 1] = 0;
+        }
+        const ml = maxLen[i];
+        if (ml >= 3) {
+            const start = bpOffset[i], end = bpOffset[i + 1];
+            const cnt = end - start;
+            let bestC = Infinity, bestD = 0;
+            for (let k = cnt - 1; k >= 0; k--) {
+                const d = bpDist[start + k];
+                const c = distCost[DEFLATE_DIST_SYM[d]] + DEFLATE_DIST_SYM_EXTRA[d];
+                if (c < bestC) { bestC = c; bestD = d; }
+                segCost[k] = bestC; segDist[k] = bestD;
+            }
+            let k = 0;
+            const maxL = Math.min(ml, n - i);
+            for (let len = 3; len <= maxL; len++) {
+                while (k < cnt - 1 && bpLen[start + k] < len) k++;
+                const total = base + lenCost[len] + segCost[k];
+                const j = i + len;
+                if (total < dp[j]) {
+                    dp[j] = total;
+                    prevPos[j] = i;
+                    prevDist[j] = segDist[k];
+                }
+            }
+        }
+        if ((i & 16383) === 16383) {
+            throwIfCancelled(opts.token);
+            const now = performance.now();
+            if (now - lastYield > 24) {
+                lastYield = now;
+                if (opts.onProgress) opts.onProgress(opts.progressBase + opts.progressSpan * (i / n), opts.progressLabel);
+                await yieldToUi();
+            }
+        }
+    }
+    // 経路を復元してトークン列にする
+    const path = [];
+    for (let pos = n; pos > 0;) {
+        const p = prevPos[pos];
+        path.push(p, pos - p, prevDist[pos]);
+        pos = p;
+    }
+    const lit = [], litExtra = [], litExtraBits = [];
+    const dist = [], distExtra = [], distExtraBits = [];
+    const tokLen = [];
+    const litFreq = new Uint32Array(288);
+    const distFreq = new Uint32Array(32);
+    let extraBitTotal = 0;
+    for (let t = path.length - 3; t >= 0; t -= 3) {
+        const pos = path[t], len = path[t + 1], d = path[t + 2];
+        tokLen.push(len);
+        if (len === 1) {
+            const b = bytes[pos];
+            lit.push(b); litExtra.push(0); litExtraBits.push(0);
+            dist.push(-1); distExtra.push(0); distExtraBits.push(0);
+            litFreq[b]++;
+        } else {
+            const sym = DEFLATE_LEN_SYM[len];
+            const li = sym - 257;
+            lit.push(sym);
+            litExtra.push(len - DEFLATE_LEN_BASE[li]);
+            litExtraBits.push(DEFLATE_LEN_EXTRA[li]);
+            litFreq[sym]++;
+            const di = DEFLATE_DIST_SYM[d];
+            dist.push(di);
+            distExtra.push(d - DEFLATE_DIST_BASE[di]);
+            distExtraBits.push(DEFLATE_DIST_EXTRA[di]);
+            distFreq[di]++;
+            extraBitTotal += DEFLATE_LEN_EXTRA[li] + DEFLATE_DIST_EXTRA[di];
+        }
+    }
+    litFreq[256]++;
+    return { lit, litExtra, litExtraBits, dist, distExtra, distExtraBits, tokLen, litFreq, distFreq, extraBitTotal };
+}
+
+/* トークン列の実コスト（動的／固定ハフマンの小さい方）と符号長を求める */
+function deflateTokenCost(tokens) {
+    const distFreq = Uint32Array.from(tokens.distFreq);
+    const usedDist = distFreq.filter(f => f > 0).length;
+    if (usedDist < 2) distFreq[distFreq[0] === 0 ? 0 : 1] += 1;
+    const litLengths = huffmanCodeLengths(tokens.litFreq, 15);
+    const distLengths = huffmanCodeLengths(distFreq, 15);
+    const header = deflateDynamicHeader(litLengths, distLengths);
+    let dynamicBits = header.headerBits + tokens.extraBitTotal;
+    for (let s = 0; s < 288; s++) dynamicBits += tokens.litFreq[s] * litLengths[s];
+    for (let s = 0; s < 32; s++) dynamicBits += tokens.distFreq[s] * distLengths[s];
+    let fixedBits = 3 + tokens.extraBitTotal;
+    for (let s = 0; s < 288; s++) {
+        if (tokens.litFreq[s]) fixedBits += tokens.litFreq[s] * (s < 144 ? 8 : s < 256 ? 9 : s < 280 ? 7 : 8);
+    }
+    for (let s = 0; s < 32; s++) fixedBits += tokens.distFreq[s] * 5;
+    return { litLengths, distLengths, header, dynamicBits, fixedBits, bits: Math.min(dynamicBits, fixedBits) };
+}
+
+/* 符号長から次反復のコスト表を作る（未使用シンボルは最大長として扱う） */
+function deflateCostsFromLengths(tokens, cost) {
+    const litCost = new Float64Array(288);
+    const distCost = new Float64Array(32);
+    let maxLit = 1, maxDist = 1;
+    for (let s = 0; s < 288; s++) if (tokens.litFreq[s] && cost.litLengths[s] > maxLit) maxLit = cost.litLengths[s];
+    for (let s = 0; s < 32; s++) if (tokens.distFreq[s] && cost.distLengths[s] > maxDist) maxDist = cost.distLengths[s];
+    for (let s = 0; s < 288; s++) litCost[s] = tokens.litFreq[s] ? cost.litLengths[s] : maxLit;
+    for (let s = 0; s < 32; s++) distCost[s] = tokens.distFreq[s] ? cost.distLengths[s] : maxDist;
+    const lenCost = new Float64Array(259);
+    for (let len = 3; len <= 258; len++) lenCost[len] = litCost[DEFLATE_LEN_SYM[len]] + DEFLATE_LEN_SYM_EXTRA[len];
+    return { litCost, distCost, lenCost };
+}
+
+function deflateFixedCosts() {
+    const litCost = new Float64Array(288);
+    for (let s = 0; s < 288; s++) litCost[s] = s < 144 ? 8 : s < 256 ? 9 : s < 280 ? 7 : 8;
+    const distCost = new Float64Array(32).fill(5);
+    const lenCost = new Float64Array(259);
+    for (let len = 3; len <= 258; len++) lenCost[len] = litCost[DEFLATE_LEN_SYM[len]] + DEFLATE_LEN_SYM_EXTRA[len];
+    return { litCost, distCost, lenCost };
+}
+
+/* トークン列の一部（ブロック1つ分）の頻度・実コスト */
+function deflateSegmentTokens(tokens, a, b) {
+    const litFreq = new Uint32Array(288);
+    const distFreq = new Uint32Array(32);
+    let extraBitTotal = 0;
+    for (let t = a; t < b; t++) {
+        litFreq[tokens.lit[t]]++;
+        extraBitTotal += tokens.litExtraBits[t] + tokens.distExtraBits[t];
+        if (tokens.dist[t] >= 0) distFreq[tokens.dist[t]]++;
+    }
+    litFreq[256]++;
+    return { litFreq, distFreq, extraBitTotal };
+}
+
+/* エントロピー推定でブロック分割点を探し、実コストで得な場合だけ分割する */
+function deflateSplitBlocks(tokens) {
+    const total = tokens.lit.length;
+    const segments = [[0, total]];
+    const entropyBits = (litFreq, distFreq, extra) => {
+        let litTotal = 0, distTotal = 0;
+        for (let s = 0; s < 288; s++) litTotal += litFreq[s];
+        for (let s = 0; s < 32; s++) distTotal += distFreq[s];
+        let bits = extra;
+        for (let s = 0; s < 288; s++) if (litFreq[s]) bits -= litFreq[s] * Math.log2(litFreq[s] / litTotal);
+        for (let s = 0; s < 32; s++) if (distFreq[s]) bits -= distFreq[s] * Math.log2(distFreq[s] / distTotal);
+        return bits;
+    };
+    let improved = true;
+    while (improved && segments.length < 16) {
+        improved = false;
+        for (let si = 0; si < segments.length; si++) {
+            const [a, b] = segments[si];
+            if (b - a < 128) continue;
+            const whole = deflateSegmentTokens(tokens, a, b);
+            const wholeEst = entropyBits(whole.litFreq, whole.distFreq, whole.extraBitTotal);
+            const leftLit = new Uint32Array(288), leftDist = new Uint32Array(32);
+            leftLit[256] = 1;
+            const rightLit = Uint32Array.from(whole.litFreq), rightDist = Uint32Array.from(whole.distFreq);
+            let leftExtra = 0, rightExtra = whole.extraBitTotal;
+            const step = Math.max(16, Math.floor((b - a) / 96));
+            let bestSplit = -1, bestEst = Infinity;
+            for (let t = a; t < b; t++) {
+                litMove(tokens, t, leftLit, leftDist, rightLit, rightDist);
+                const e = tokens.litExtraBits[t] + tokens.distExtraBits[t];
+                leftExtra += e; rightExtra -= e;
+                const pos = t + 1;
+                if (pos - a >= 64 && b - pos >= 64 && (pos - a) % step === 0) {
+                    const est = entropyBits(leftLit, leftDist, leftExtra) +
+                                entropyBits(rightLit, rightDist, rightExtra);
+                    if (est < bestEst) { bestEst = est; bestSplit = pos; }
+                }
+            }
+            // ヘッダ1ブロック分（目安200bit）を上回る改善が見込める場合だけ実測する
+            if (bestSplit > 0 && wholeEst - bestEst > 200) {
+                const segCost = (x, y) => deflateTokenCost(deflateSegmentTokens(tokens, x, y)).bits;
+                if (segCost(a, bestSplit) + segCost(bestSplit, b) < segCost(a, b)) {
+                    segments.splice(si, 1, [a, bestSplit], [bestSplit, b]);
+                    improved = true;
+                    break;
+                }
+            }
+        }
+    }
+    return segments;
+    function litMove(tokens, t, leftLit, leftDist, rightLit, rightDist) {
+        leftLit[tokens.lit[t]]++; rightLit[tokens.lit[t]]--;
+        if (tokens.dist[t] >= 0) { leftDist[tokens.dist[t]]++; rightDist[tokens.dist[t]]--; }
+    }
+}
+
+/* トークン列をブロック分割込みでzlib形式に書き出す */
+function deflateEmitZlib(bytes, tokens, segments) {
+    const writer = makeBitWriter();
+    segments.forEach(([a, b], idx) => {
+        const seg = deflateSegmentTokens(tokens, a, b);
+        const cost = deflateTokenCost(seg);
+        const isLast = idx === segments.length - 1;
+        const slice = {
+            lit: tokens.lit.slice(a, b), litExtra: tokens.litExtra.slice(a, b),
+            litExtraBits: tokens.litExtraBits.slice(a, b), dist: tokens.dist.slice(a, b),
+            distExtra: tokens.distExtra.slice(a, b), distExtraBits: tokens.distExtraBits.slice(a, b)
+        };
+        if (cost.fixedBits <= cost.dynamicBits) {
+            writer.write(isLast ? 1 : 0, 1);
+            writer.write(1, 2);
+            const fixedLit = new Uint8Array(288);
+            for (let s = 0; s < 288; s++) fixedLit[s] = s < 144 ? 8 : s < 256 ? 9 : s < 280 ? 7 : 8;
+            deflateWriteTokens(writer, slice, fixedLit, new Uint8Array(32).fill(5));
+        } else {
+            writer.write(isLast ? 1 : 0, 1);
+            writer.write(2, 2);
+            const header = cost.header;
+            writer.write(header.hlit - 257, 5);
+            writer.write(header.hdist - 1, 5);
+            writer.write(header.hclen - 4, 4);
+            for (let i = 0; i < header.hclen; i++) writer.write(header.clLengths[header.order[i]], 3);
+            const clCodes = canonicalCodes(header.clLengths);
+            for (const r of header.rle) {
+                writer.write(clCodes[r.sym], header.clLengths[r.sym]);
+                if (r.extraBits) writer.write(r.extra, r.extraBits);
+            }
+            deflateWriteTokens(writer, slice, cost.litLengths, cost.distLengths);
+        }
+    });
+    const body = writer.finish();
+    let adA = 1, adB = 0;
+    for (let i = 0; i < bytes.length; i++) { adA = (adA + bytes[i]) % 65521; adB = (adB + adA) % 65521; }
+    const adler = ((adB << 16) | adA) >>> 0;
+    const out = new Uint8Array(2 + body.length + 4);
+    out[0] = 0x78; out[1] = 0x9C;
+    out.set(body, 2);
+    out[out.length - 4] = (adler >>> 24) & 255;
+    out[out.length - 3] = (adler >>> 16) & 255;
+    out[out.length - 2] = (adler >>> 8) & 255;
+    out[out.length - 1] = adler & 255;
+    return out;
+}
+
+/* 極限圧縮本体。最大圧縮の結果より大きくなることはない（小さい方を返す） */
+async function deflateZlibExtreme(bytes, opts) {
+    opts = opts || {};
+    const n = bytes.length;
+    const fallback = opts.fallback || deflateZlib(bytes, 'max');
+    // ほぼ圧縮できないデータや極小データでは探索しても得がない
+    if (n < 32 || fallback.length >= n + 6) return fallback;
+    const maxChain = n <= 32768 ? 8192 : n <= 131072 ? 4096 : n <= 524288 ? 1024 : n <= 2097152 ? 384 : 160;
+    const maxIter = n <= 524288 ? 15 : n <= 1048576 ? 8 : 5;
+    const matches = await deflateFindMatches(bytes, maxChain, opts);
+    let costs = deflateFixedCosts();
+    let bestTokens = null, bestBits = Infinity;
+    let stale = 0;
+    for (let iter = 0; iter < maxIter; iter++) {
+        throwIfCancelled(opts.token);
+        const tokens = await deflateOptimalParse(bytes, matches, costs.litCost, costs.distCost, costs.lenCost, {
+            token: opts.token,
+            onProgress: opts.onProgress,
+            progressBase: 0.30 + 0.62 * (iter / maxIter),
+            progressSpan: 0.62 / maxIter,
+            progressLabel: '最適化中（' + (iter + 1) + ' / ' + maxIter + ' 回目）'
+        });
+        const cost = deflateTokenCost(tokens);
+        if (cost.bits < bestBits - 0.5) {
+            bestBits = cost.bits;
+            bestTokens = tokens;
+            stale = 0;
+        } else {
+            stale++;
+            if (iter >= 3 && stale >= 3) break;
+        }
+        costs = deflateCostsFromLengths(tokens, cost);
+        if (stale > 0) {
+            // 停滞したらコストを少し揺らして局所最適から抜ける（Zopfliのランダムステップ相当。
+            // 乱数は固定シードで再現可能にし、悪化した結果は採用しない）
+            let seed = 1234567 + iter * 99991;
+            const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+            for (let s2 = 0; s2 < 288; s2++) costs.litCost[s2] *= 1 + (rnd() - 0.5) * 0.04 * stale;
+            for (let s2 = 0; s2 < 32; s2++) costs.distCost[s2] *= 1 + (rnd() - 0.5) * 0.04 * stale;
+            for (let len = 3; len <= 258; len++) costs.lenCost[len] = costs.litCost[DEFLATE_LEN_SYM[len]] + DEFLATE_LEN_SYM_EXTRA[len];
+        }
+        if (opts.onProgress) opts.onProgress(0.30 + 0.62 * ((iter + 1) / maxIter), '最適化中（' + (iter + 1) + ' / ' + maxIter + ' 回目）');
+        await yieldToUi();
+    }
+    throwIfCancelled(opts.token);
+    if (opts.onProgress) opts.onProgress(0.95, 'ブロック分割を検討中');
+    await yieldToUi();
+    const segments = deflateSplitBlocks(bestTokens);
+    const out = deflateEmitZlib(bytes, bestTokens, segments);
+    if (opts.onProgress) opts.onProgress(1, '完了');
+    return out.length < fallback.length ? out : fallback;
+}
+
 /* ----- PNG本体 ----- */
 function canvasRgba(canvas) {
     return canvas.getContext('2d', { willReadFrequently: true })
@@ -2226,9 +2660,155 @@ function pngEncodeBest(rgbaList, w, h, level) {
     return best;
 }
 
-function encodePngBytes(canvas, level) {
-    const w = canvas.width, h = canvas.height;
-    const best = pngEncodeBest([canvasRgba(canvas)], w, h, level || 'standard');
+/* パレット順序の候補。順序でフィルタ後のバイト列とtRNSの長さが変わり、
+   圧縮率が数%変わることがあるため、極限圧縮では複数試して比べる */
+function pngPaletteVariants(analysis) {
+    if (!analysis.palette) return [];
+    const pal = analysis.palette;
+    const lum = p => ((p.key >>> 24) & 255) * 0.299 + ((p.key >>> 16) & 255) * 0.587 + ((p.key >>> 8) & 255) * 0.114;
+    const orders = [
+        pal, // 使用頻度順（最大圧縮と同じ）
+        // 透明・半透明を前に集める（tRNSチャンクが短くなる）
+        [...pal].sort((x, y) => (((x.key & 255) === 255) - ((y.key & 255) === 255)) || y.count - x.count),
+        [...pal].sort((x, y) => x.first - y.first), // 出現順
+        [...pal].sort((x, y) => lum(x) - lum(y) || x.key - y.key), // 明るさ順
+        [...pal].sort((x, y) => x.key - y.key), // RGBA値順
+        [...pal].sort((x, y) => (((x.key & 255) << 24) | (x.key >>> 8)) - (((y.key & 255) << 24) | (y.key >>> 8))) // 透明度→RGB順
+    ];
+    const seen = new Set();
+    const variants = [];
+    for (const palette of orders) {
+        const sig = palette.map(p => p.key).join(',');
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        variants.push({ palette, indexMap: new Map(palette.map((p, idx) => [p.key, idx])) });
+    }
+    return variants;
+}
+
+/* 極限圧縮の候補選択＋圧縮。
+   候補（カラータイプ×フィルタ方式×パレット順序）を実際に圧縮して比べ
+   （フィルタ全探索は適応2方式＋全行固定5方式）、勝った候補を最適化
+   DEFLATEで圧縮し直す。僅差の次点があればそれも試す。順位付けは速い
+   標準圧縮で行い、最大圧縮と同じ基本候補だけは最大圧縮でも実測して、
+   結果が最大圧縮より大きくならないことを保証する。
+   opts: { token: {cancelled}, onProgress(fraction, label) } */
+async function pngEncodeBestExtreme(rgbaList, w, h, opts) {
+    opts = opts || {};
+    const report = (frac, label) => { if (opts.onProgress) opts.onProgress(frac, label); };
+    const analysis = pngAnalyze(rgbaList);
+    const formats = pngFormatCandidates(analysis, 'extreme');
+    const candidates = [];
+    const seenRaw = new Set();
+    const rawHash = raws => {
+        let hash = 2166136261;
+        for (const raw of raws) {
+            const step = Math.max(1, Math.floor(raw.length / 8192));
+            for (let i = 0; i < raw.length; i += step) {
+                hash ^= raw[i];
+                hash = Math.imul(hash, 16777619);
+            }
+            hash ^= raw.length;
+            hash = Math.imul(hash, 16777619);
+        }
+        return hash >>> 0;
+    };
+    let bestMax = null; // 最大圧縮と同じ候補の中での最良（下限保証用）
+    const evaluate = async (format, filterMode, measureMax) => {
+        throwIfCancelled(opts.token);
+        const raws = rgbaList.map(rgba => pngFilteredRaw(rgba, w, h, format, filterMode));
+        const chunkBytes = pngFormatChunks(format).reduce((s, c) => s + c.length, 0);
+        const key = format.colorType + '/' + format.bitDepth + '/' + chunkBytes + '/' + rawHash(raws);
+        if (seenRaw.has(key)) return null;
+        seenRaw.add(key);
+        const rankTotal = chunkBytes +
+            raws.reduce((sum, raw) => sum + deflateZlib(raw, 'standard').length, 0);
+        const cand = { format, filterMode, raws, rankTotal, chunkBytes, compressedMax: null, totalMax: Infinity };
+        if (measureMax) {
+            cand.compressedMax = raws.map(raw => deflateZlib(raw, 'max'));
+            cand.totalMax = chunkBytes + cand.compressedMax.reduce((sum, c) => sum + c.length, 0);
+            if (!bestMax || cand.totalMax < bestMax.totalMax) bestMax = cand;
+        }
+        candidates.push(cand);
+        report(Math.min(0.10, candidates.length * 0.004), '候補を比較中（フィルタ・パレット順序）');
+        await yieldToUi();
+        return cand;
+    };
+
+    // 1) 最大圧縮と同じ候補（全カラータイプ×適応フィルタ2方式）
+    for (const format of formats) {
+        for (const filterMode of ['msad', 'entropy']) await evaluate(format, filterMode, true);
+    }
+    const bestTotal = () => Math.min(...candidates.map(c => c.rankTotal));
+
+    // 2) パレット順序の候補（パレット形式が勝ち筋のときだけ）
+    const paletteFormats = formats.filter(f => f.colorType === 3);
+    if (paletteFormats.length) {
+        const paletteBest = Math.min(...candidates.filter(c => c.format.colorType === 3).map(c => c.rankTotal));
+        if (paletteBest <= bestTotal() * 1.05) {
+            const base = paletteFormats[0]; // 最小ビット深度の形式で比べる
+            for (const variant of pngPaletteVariants(analysis).slice(1)) {
+                const format = { ...base, palette: variant.palette, indexMap: variant.indexMap };
+                for (const filterMode of ['msad', 'entropy']) await evaluate(format, filterMode);
+            }
+        }
+    }
+
+    // 3) フィルタ全探索: 上位2形式について全行固定フィルタ5方式も試す
+    const formatBest = new Map();
+    for (const cand of candidates) {
+        const cur = formatBest.get(cand.format);
+        if (!cur || cand.rankTotal < cur.rankTotal) formatBest.set(cand.format, cand);
+    }
+    const topFormats = [...formatBest.values()].sort((a, b) => a.rankTotal - b.rankTotal).slice(0, 2);
+    for (const { format } of topFormats) {
+        for (let f = 0; f < 5; f++) await evaluate(format, 'uniform' + f);
+    }
+
+    candidates.sort((a, b) => a.rankTotal - b.rankTotal);
+    const totalRaw = candidates[0].raws.reduce((s, r) => s + r.length, 0);
+    // 僅差の次点は、規模が小さい場合に限り極限圧縮まで試して比べる
+    const finalists = [candidates[0]];
+    if (candidates[1] && candidates[1].rankTotal <= candidates[0].rankTotal * 1.01 && totalRaw <= 262144) {
+        finalists.push(candidates[1]);
+    }
+
+    let best = null;
+    for (let fi = 0; fi < finalists.length; fi++) {
+        const cand = finalists[fi];
+        if (!cand.compressedMax) {
+            cand.compressedMax = cand.raws.map(raw => deflateZlib(raw, 'max'));
+            cand.totalMax = cand.chunkBytes + cand.compressedMax.reduce((sum, c) => sum + c.length, 0);
+        }
+        const compressed = [];
+        const candRawTotal = cand.raws.reduce((s, r) => s + r.length, 0) || 1;
+        let doneRaw = 0;
+        for (let i = 0; i < cand.raws.length; i++) {
+            throwIfCancelled(opts.token);
+            const frameBase = doneRaw / candRawTotal;
+            const frameSpan = cand.raws[i].length / candRawTotal;
+            const prefix = cand.raws.length > 1 ? '極限圧縮中 ' + (i + 1) + ' / ' + cand.raws.length + ' コマ：' : '極限圧縮中：';
+            compressed.push(await deflateZlibExtreme(cand.raws[i], {
+                token: opts.token,
+                fallback: cand.compressedMax[i],
+                onProgress: (frac, label) => report(
+                    0.10 + 0.90 * ((fi + frameBase + frameSpan * frac) / finalists.length),
+                    prefix + label)
+            }));
+            doneRaw += cand.raws[i].length;
+        }
+        const total = cand.chunkBytes + compressed.reduce((s, c) => s + c.length, 0);
+        if (!best || total < best.total) best = { format: cand.format, compressed, total };
+    }
+    // 最大圧縮の最良結果より大きくなることはない
+    if (bestMax && bestMax.totalMax < best.total) {
+        best = { format: bestMax.format, compressed: bestMax.compressedMax, total: bestMax.totalMax };
+    }
+    report(1, '完了');
+    return best;
+}
+
+function pngBytesFromBest(best, w, h) {
     const parts = [PNG_SIGNATURE, pngIhdrChunk(w, h, best.format),
                    ...pngFormatChunks(best.format),
                    pngChunk('IDAT', best.compressed[0]),
@@ -2240,8 +2820,24 @@ function encodePngBytes(canvas, level) {
     return out;
 }
 
+function encodePngBytes(canvas, level) {
+    // 極限圧縮は非同期版（encodePngBlobAsync）専用。同期経路では最大圧縮に落とす
+    if (level === 'extreme') level = 'max';
+    const w = canvas.width, h = canvas.height;
+    const best = pngEncodeBest([canvasRgba(canvas)], w, h, level || 'standard');
+    return pngBytesFromBest(best, w, h);
+}
+
 function encodePngBlob(canvas, level) {
     return new Blob([encodePngBytes(canvas, level)], { type: 'image/png' });
+}
+
+/* 極限圧縮対応の非同期版。opts: { token, onProgress } */
+async function encodePngBlobAsync(canvas, level, opts) {
+    if (level !== 'extreme') return encodePngBlob(canvas, level);
+    const w = canvas.width, h = canvas.height;
+    const best = await pngEncodeBestExtreme([canvasRgba(canvas)], w, h, opts);
+    return new Blob([pngBytesFromBest(best, w, h)], { type: 'image/png' });
 }
 
 function encodePngDataURL(canvas) {
@@ -2254,10 +2850,8 @@ function encodePngDataURL(canvas) {
 }
 
 /* ----- APNG（PNGと同じ判定・フィルタ・圧縮。カラータイプは全コマ共通） ----- */
-function encodeApngBlob(canvases, delayMs, level) {
+function apngBlobFromBest(best, canvases, delayMs) {
     const W = canvases[0].width, H = canvases[0].height;
-    const rgbaList = canvases.map(c => canvasRgba(c));
-    const best = pngEncodeBest(rgbaList, W, H, level || 'standard');
     const parts = [PNG_SIGNATURE, pngIhdrChunk(W, H, best.format)];
     const actl = new Uint8Array(8);
     const ac = new DataView(actl.buffer);
@@ -2289,6 +2883,24 @@ function encodeApngBlob(canvases, delayMs, level) {
     }
     parts.push(pngChunk('IEND', new Uint8Array(0)));
     return new Blob(parts, { type: 'image/png' });
+}
+
+function encodeApngBlob(canvases, delayMs, level) {
+    // 極限圧縮は非同期版（encodeApngBlobAsync）専用。同期経路では最大圧縮に落とす
+    if (level === 'extreme') level = 'max';
+    const W = canvases[0].width, H = canvases[0].height;
+    const rgbaList = canvases.map(c => canvasRgba(c));
+    const best = pngEncodeBest(rgbaList, W, H, level || 'standard');
+    return apngBlobFromBest(best, canvases, delayMs);
+}
+
+/* 極限圧縮対応の非同期版。opts: { token, onProgress } */
+async function encodeApngBlobAsync(canvases, delayMs, level, opts) {
+    if (level !== 'extreme') return encodeApngBlob(canvases, delayMs, level);
+    const W = canvases[0].width, H = canvases[0].height;
+    const rgbaList = canvases.map(c => canvasRgba(c));
+    const best = await pngEncodeBestExtreme(rgbaList, W, H, opts);
+    return apngBlobFromBest(best, canvases, delayMs);
 }
 /* ----- GIF（LZW・パレット量子化） ----- */
 function gifLzwEncode(indices, minCodeSize) {
@@ -6702,14 +7314,49 @@ class PixelApp {
     }
 
     /* ===== [SEC:js-export] 書き出し（PNG・ZIP・スプライトシート・APNG・GIF） ===== */
+    /* 極限圧縮の進捗表示（書き出しモーダル内） */
+    setExportProgress(fraction, label) {
+        const pct = Math.max(0, Math.min(100, Math.round(fraction * 100)));
+        document.getElementById('exportProgressFill').style.width = pct + '%';
+        document.getElementById('exportProgressLabel').textContent = label + '（' + pct + '%）';
+    }
+    cancelExport() {
+        if (this._exportToken) {
+            this._exportToken.cancelled = true;
+            const btn = document.getElementById('exportCancelBtn');
+            btn.disabled = true;
+            document.getElementById('exportProgressLabel').textContent = 'キャンセル中…';
+        }
+    }
     async exportProject() {
+        if (this._exporting) return;
         const fmt = document.getElementById('exportFormat').value;
         const fps = Math.min(60, Math.max(1, parseInt(document.getElementById('fps').value) || 12));
         const scale = Math.max(1, parseInt(document.getElementById('exportScale').value) || 1);
-        const compression = document.getElementById('exportCompression').value === 'standard' ? 'standard' : 'max';
+        const compressionValue = document.getElementById('exportCompression').value;
+        const compression = ['standard', 'max', 'extreme'].includes(compressionValue) ? compressionValue : 'max';
+        const extreme = compression === 'extreme' && fmt !== 'gif';
         const W = this.width * scale, H = this.height * scale;
         const baseName = this.sanitizeFilename(this.currentProjectName);
+        this._exporting = true;
+        const token = { cancelled: false };
+        this._exportToken = extreme ? token : null;
+        const progressEl = document.getElementById('exportProgress');
+        const downloadBtn = document.getElementById('exportDownloadBtn');
+        const closeBtn = document.getElementById('exportCloseBtn');
+        const cancelBtn = document.getElementById('exportCancelBtn');
+        // 全体の進捗のうち [base, base+span] 区間を担当するコールバックを作る
+        const progressFor = (base, span) => (fraction, label) =>
+            this.setExportProgress(base + span * fraction, label);
         try {
+            if (extreme) {
+                progressEl.hidden = false;
+                downloadBtn.disabled = true;
+                closeBtn.disabled = true;
+                cancelBtn.disabled = false;
+                this.setExportProgress(0, '極限圧縮の準備中…');
+                await new Promise(r => setTimeout(r, 30));
+            }
             if (!this.canAllocateCanvas(W, H)) {
                 throw new Error('このブラウザでは ' + W + '×' + H + ' の書き出し用キャンバスを作れません。拡大倍率を下げてください。');
             }
@@ -6738,7 +7385,11 @@ class PixelApp {
                 await new Promise(r => setTimeout(r, 30));
             }
             if (fmt === 'png_single') {
-                downloadBlob(encodePngBlob(renders[this.currentFrameIndex], compression), baseName + '.png');
+                const blob = extreme
+                    ? await encodePngBlobAsync(renders[this.currentFrameIndex], compression,
+                        { token, onProgress: progressFor(0, 1) })
+                    : encodePngBlob(renders[this.currentFrameIndex], compression);
+                downloadBlob(blob, baseName + '.png');
             } else if (fmt === 'zip_seq') {
                 // 連番画像 0始まり (frame_0.png, frame_1.png)
                 const files = [];
@@ -6747,7 +7398,11 @@ class PixelApp {
                         uiNotify('最大圧縮で書き出し中… ' + (i + 1) + ' / ' + renders.length + ' コマ');
                         await new Promise(r => setTimeout(r, 0));
                     }
-                    files.push({ name: 'frame_' + i + '.png', data: encodePngBlob(renders[i], compression) });
+                    const data = extreme
+                        ? await encodePngBlobAsync(renders[i], compression,
+                            { token, onProgress: progressFor(i / renders.length, 1 / renders.length) })
+                        : encodePngBlob(renders[i], compression);
+                    files.push({ name: 'frame_' + i + '.png', data });
                 }
                 downloadBlob(await makeZipBlob(files), baseName + '-frames.zip');
             } else if (fmt === 'spritesheet') {
@@ -6771,21 +7426,39 @@ class PixelApp {
                         '" width="' + W + '" height="' + H + '"/>\n';
                 });
                 xml += '</TextureAtlas>';
+                const sheetPng = extreme
+                    ? await encodePngBlobAsync(sheet, compression, { token, onProgress: progressFor(0, 1) })
+                    : encodePngBlob(sheet, compression);
                 const zip = await makeZipBlob([
-                    { name: 'sheet.png', data: encodePngBlob(sheet, compression) },
+                    { name: 'sheet.png', data: sheetPng },
                     { name: 'sheet.xml', data: xml }
                 ]);
                 downloadBlob(zip, baseName + '-spritesheet.zip');
             } else if (fmt === 'apng') {
-                downloadBlob(encodeApngBlob(renders, 1000 / fps, compression), baseName + '-anim.png');
+                const blob = extreme
+                    ? await encodeApngBlobAsync(renders, 1000 / fps, compression,
+                        { token, onProgress: progressFor(0, 1) })
+                    : encodeApngBlob(renders, 1000 / fps, compression);
+                downloadBlob(blob, baseName + '-anim.png');
             } else if (fmt === 'gif') {
                 downloadBlob(encodeGifBlob(renders, 1000 / fps), baseName + '.gif');
             }
             document.getElementById('exportModal').style.display = 'none';
             uiNotify('書き出しました');
         } catch (err) {
-            console.error(err);
-            uiNotify('書き出しエラー: ' + err.message);
+            if (err instanceof ExportCancelledError) {
+                uiNotify('書き出しをキャンセルしました');
+            } else {
+                console.error(err);
+                uiNotify('書き出しエラー: ' + err.message);
+            }
+        } finally {
+            this._exporting = false;
+            this._exportToken = null;
+            progressEl.hidden = true;
+            downloadBtn.disabled = false;
+            closeBtn.disabled = false;
+            cancelBtn.disabled = false;
         }
     }
 }
