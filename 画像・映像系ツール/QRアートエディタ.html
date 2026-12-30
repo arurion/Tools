@@ -1,0 +1,2134 @@
+<!DOCTYPE html>
+<!--
+  QRアートエディタ — ペン／ドット・QArt・誤り訂正・フレームアニメ対応（完全オフライン・単一HTML）
+  外部ライブラリ・CDN不使用。
+
+  ライセンス: MIT License（Copyright (c) 2025-2026 arurion）。Toolsリポジトリ全体のMITに従う。
+  本ファイルは、同じくMITの Rhizochroma および ドット絵描画ツールNew.html から
+  持ってきた部分を含む。見本ねこは作者（arurion）の画像を元にしたもの。
+-->
+<html lang="ja" data-glass="on">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>QRアートエディタ</title>
+<style>
+:root {
+  color-scheme: light;
+  --glass-tint: 64 156 255;
+  --glass-alpha: 0.34;
+  --glass-alpha-active: 0.60;
+  --glass-blur: 4px;
+
+  --surface-base: 234 245 255;
+  --surface-bg:
+    radial-gradient(740px 500px at 14% 10%, rgb(255 255 255 / 0.88), transparent 64%),
+    radial-gradient(880px 580px at 80% 18%, rgb(164 210 255 / 0.52), transparent 60%),
+    radial-gradient(820px 560px at 84% 88%, rgb(198 205 255 / 0.48), transparent 62%),
+    linear-gradient(155deg, #f6faff 0%, #e6f2ff 52%, #eceeff 100%);
+
+  --text: #0f172a;
+  --text-sub: #475569;
+  --accent: 48 138 242;
+  --accent-strong: #1f6fd1;
+  --pop: #e14d9a;
+  --ok-text: #0b6b3a;
+  --ok-bg: rgb(16 185 129 / 0.16);
+  --ok-edge: rgb(13 148 136 / 0.52);
+  --ng-text: #b42318;
+  --ng-bg: rgb(244 63 94 / 0.14);
+  --ng-edge: rgb(225 29 72 / 0.48);
+
+  --edge: rgb(30 58 100 / 0.34);
+  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.76), inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  --halo: 0 0 10px rgb(255 255 255 / 0.90), 0 1px 2px rgb(255 255 255 / 0.65);
+  --sheen: linear-gradient(180deg, rgb(255 255 255 / 0.32) 0%, rgb(255 255 255 / 0.08) 46%, rgb(255 255 255 / 0) 50%, rgb(255 255 255 / 0.06) 100%);
+
+  --shadow-1: 2px 6px 14px rgb(15 40 80 / 0.14);
+  --shadow-2: 4px 12px 28px rgb(15 40 80 / 0.18);
+  --shadow-3: 6px 18px 42px rgb(15 40 80 / 0.24);
+
+  --radius: 4px;
+  --tap: 44px;
+  --font: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', 'Segoe UI', sans-serif;
+}
+
+@property --drop { syntax: '*'; inherits: false; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column; min-height: 100%;
+  color: var(--text); font: 14px/1.5 var(--font);
+  background: var(--surface-bg); background-attachment: fixed; background-color: rgb(var(--surface-base));
+  overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+}
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+
+.glass {
+  background-color: rgb(var(--glass-tint) / var(--glass-alpha));
+  background-image: var(--sheen);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  box-shadow: var(--highlight), 0 0 0 1px var(--edge), var(--drop, 0 0 0 0 transparent);
+}
+.glass.is-active { background-color: rgb(var(--glass-tint) / var(--glass-alpha-active)); }
+.on-glass-text { text-shadow: var(--halo); }
+.content-panel {
+  background-color: rgb(255 255 255 / 0.72);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .glass, .content-panel { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha) * 100%), rgb(var(--surface-base))); }
+  .glass.is-active { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha-active) * 100%), rgb(var(--surface-base))); }
+  .content-panel { background-color: #f9fcff; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .content-panel { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha) * 100%), rgb(var(--surface-base))); }
+  .glass.is-active { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha-active) * 100%), rgb(var(--surface-base))); }
+  .content-panel { background-color: #f9fcff; }
+}
+:root[data-glass='off'] .glass, :root[data-glass='off'] .content-panel { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-glass='off'] .glass { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha) * 100%), rgb(var(--surface-base))); }
+:root[data-glass='off'] .glass.is-active { background-color: color-mix(in srgb, rgb(var(--glass-tint)) calc(var(--glass-alpha-active) * 100%), rgb(var(--surface-base))); }
+:root[data-glass='off'] .content-panel { background-color: #f9fcff; }
+
+.header {
+  flex: none; position: relative; z-index: 20;
+  display: flex; align-items: center; gap: 8px;
+  min-height: calc(54px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+  --drop: 0 2px 12px rgb(15 40 80 / 0.12);
+}
+.brand { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 700; white-space: nowrap; flex: none; }
+.brand svg { color: var(--accent-strong); }
+.hdr-spacer { flex: 1 1 auto; }
+.status-chip {
+  flex: none; min-height: 32px; padding: 0 10px; border-radius: var(--radius);
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  background: rgb(255 255 255 / 0.72); color: var(--text-sub); box-shadow: inset 0 0 0 1px rgb(30 58 100 / 0.22);
+}
+.status-chip.is-ok { background: var(--ok-bg); color: var(--ok-text); box-shadow: inset 0 0 0 1px var(--ok-edge); }
+.status-chip.is-ng { background: var(--ng-bg); color: var(--ng-text); box-shadow: inset 0 0 0 1px var(--ng-edge); }
+
+.main {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 14px max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.stack { width: 100%; max-width: 460px; display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+
+.url-input {
+  width: 100%; min-width: 0; height: 46px; padding: 0 14px; border: 0; border-radius: var(--radius);
+  background: rgb(255 255 255 / 0.90);
+  box-shadow: inset 0 1px 2px rgb(15 40 80 / 0.12), 0 0 0 1px rgb(30 58 100 / 0.28);
+  font-size: 15px; user-select: text; -webkit-user-select: text;
+}
+.url-input:focus { outline: none; background: #fff; box-shadow: inset 0 1px 2px rgb(15 40 80 / 0.06), 0 0 0 2px rgb(var(--accent) / 0.85); }
+
+.mode-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mode-tab {
+  min-height: 44px; border: 0; border-radius: var(--radius); cursor: pointer; padding: 0 6px;
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+  background: rgb(255 255 255 / 0.56); color: var(--text-sub);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.78), 0 0 0 1px rgb(30 58 100 / 0.20);
+  transition: background 0.10s ease, box-shadow 0.10s ease, color 0.10s ease;
+}
+@media (hover: hover) { .mode-tab:hover { background: rgb(255 255 255 / 0.84); color: var(--text); } }
+.mode-tab[aria-pressed='true'] {
+  color: #0b3a75;
+  background: linear-gradient(180deg, rgb(242 249 255 / 0.95) 0%, rgb(198 228 255 / 0.84) 50%, rgb(180 218 255 / 0.90) 100%);
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px rgb(54 138 235 / 0.88), 0 2px 6px rgb(15 40 80 / 0.10);
+}
+
+.qr-card {
+  position: relative; width: 100%; max-width: 440px; aspect-ratio: 1 / 1; margin: 0 auto;
+  background: #ffffff; border-radius: var(--radius);
+  box-shadow: 0 0 0 1px rgb(30 58 100 / 0.26), var(--shadow-2);
+  overflow: hidden; touch-action: none; cursor: crosshair;
+}
+.qr-card canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#overlayCanvas { pointer-events: none; }
+
+.caption-row { display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-sub); min-height: 20px; }
+.caption-row span { flex: 1 1 230px; min-width: min(230px, 100%); }
+.caption-row strong { color: var(--text); white-space: nowrap; }
+.meter { height: 6px; border-radius: 3px; overflow: hidden; background: rgb(100 116 139 / 0.22); }
+.meter > div { height: 100%; width: 0%; border-radius: 3px; background: rgb(var(--accent)); transition: width 0.15s ease; }
+.meter > div.is-warn { background: var(--pop); }
+.score-row { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-sub); padding-top: 5px; }
+.score-row strong { color: var(--text); font-size: 15px; white-space: nowrap; }
+.score-row .score-sub { flex: 1 1 200px; min-width: min(200px, 100%); }
+.score-meter { height: 6px; border-radius: 3px; overflow: hidden; background: rgb(100 116 139 / 0.22); margin-top: 3px; }
+.score-meter > div { height: 100%; width: 0%; border-radius: 3px; background: #0d9488; transition: width 0.15s ease; }
+.score-meter > div.is-mid { background: #d97706; }
+.score-meter > div.is-low { background: var(--pop); }
+
+.toolbar { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.sub-bar { display: flex; flex-direction: column; gap: 8px; padding-top: 2px; }
+
+/* アニメパネル（必要なときだけ開く統合面） */
+.anim-panel {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px; border-radius: var(--radius);
+  background: rgb(255 255 255 / 0.68);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.85), 0 0 0 1px rgb(30 58 100 / 0.22);
+}
+.anim-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.anim-fps { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-sub); font-weight: 600; }
+.anim-fps input[type='number'] {
+  width: 54px; height: 38px; padding: 0 6px; text-align: center; border: 0; border-radius: var(--radius);
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: inset 0 1px 2px rgb(15 40 80 / 0.10), 0 0 0 1px rgb(30 58 100 / 0.26);
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.frame-strip {
+  display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 2px 1px 4px;
+  scrollbar-width: thin;
+}
+.frame-card {
+  position: relative; flex: none; width: 54px; height: 54px; padding: 0; border: 0; border-radius: var(--radius);
+  background: #fff; cursor: pointer; overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(30 58 100 / 0.26), 0 2px 4px rgb(15 40 80 / 0.08);
+}
+.frame-card canvas { width: 100%; height: 100%; display: block; }
+.frame-card.is-selected {
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 2px rgb(var(--accent));
+}
+.frame-card.is-ng {
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 2px #e11d48;
+}
+.frame-card.is-selected.is-ng {
+  box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px #e11d48;
+}
+.frame-badge {
+  position: absolute; right: 2px; bottom: 2px; padding: 0 4px; border-radius: 2px;
+  font-size: 10px; font-weight: 700; line-height: 1.45; color: #fff;
+  background: rgb(15 23 42 / 0.78);
+}
+.frame-card.is-ng .frame-badge { background: #be123c; }
+.frame-card.is-ok .frame-badge { background: #0f766e; }
+
+.check-inline {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-sub);
+  cursor: pointer; min-height: 36px; padding: 0 4px;
+}
+.check-inline input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent-strong); }
+
+.btn {
+  appearance: none; border: 0; border-radius: var(--radius); cursor: pointer;
+  min-height: var(--tap); padding: 0 12px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--text);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.84) 0%, rgb(236 246 255 / 0.68) 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.90), 0 0 0 1px rgb(30 58 100 / 0.24);
+  transition: background 0.10s ease, box-shadow 0.10s ease;
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { background: linear-gradient(180deg, #ffffff 0%, rgb(224 242 255 / 0.88) 100%); box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px rgb(var(--accent) / 0.72); }
+}
+.btn:active:not(:disabled) { background: rgb(var(--accent) / 0.28); }
+.btn:disabled { opacity: 0.42; cursor: default; }
+.btn[aria-pressed='true'] {
+  color: #0b3a75;
+  background: linear-gradient(180deg, rgb(242 249 255 / 0.95) 0%, rgb(198 228 255 / 0.86) 100%);
+  box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px rgb(54 138 235 / 0.86);
+}
+.btn.primary {
+  color: #fff; background: linear-gradient(180deg, #3b8ff0 0%, #1f6fd1 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.34), 0 0 0 1px rgb(20 72 145 / 0.62), 0 2px 6px rgb(15 40 80 / 0.18);
+}
+@media (hover: hover) { .btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #529ff5 0%, #267be0 100%); } }
+.btn.icon-only { width: var(--tap); padding: 0; flex: none; }
+.btn.danger { color: var(--ng-text); }
+.btn.sm { min-height: 40px; padding: 0 10px; font-size: 12.5px; }
+.btn.hdr { min-height: 40px; padding: 0 10px; font-size: 12.5px; }
+.btn.hdr.icon-only { width: 40px; }
+
+.ink-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.35); }
+
+.range-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.range-label { font-size: 12.5px; font-weight: 600; color: var(--text-sub); white-space: nowrap; flex: none; }
+.range-val { font-size: 12.5px; font-weight: 700; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+input[type='range'] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 40px; margin: 0; background: transparent; cursor: pointer; --fill: 0%; }
+input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, rgb(var(--accent)) var(--fill), rgb(100 116 139 / 0.28) var(--fill)); }
+input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: rgb(100 116 139 / 0.28); }
+input[type='range']::-moz-range-progress { height: 6px; border-radius: 3px; background: rgb(var(--accent)); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(30 58 100 / 0.38), 0 2px 5px rgb(15 40 80 / 0.20); }
+input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgb(30 58 100 / 0.38), 0 2px 5px rgb(15 40 80 / 0.20); }
+input[type='range'].is-pop::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--pop) var(--fill), rgb(100 116 139 / 0.28) var(--fill)); }
+
+.modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.modal > .scrim { position: absolute; inset: 0; background: rgb(15 40 80 / 0.26); }
+.sheet { position: relative; width: min(460px, 100%); max-height: min(640px, 84dvh); display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius); --drop: var(--shadow-3); }
+.sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding-left: 16px; }
+.sheet-title { margin: 0; font-size: 15px; font-weight: 700; }
+.sheet-close { width: 48px; height: 48px; border: 0; padding: 0; background: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text); }
+.sheet-close:hover { background: rgb(239 68 68 / 0.88); color: #fff; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+.set-group { display: flex; flex-direction: column; gap: 8px; }
+.set-title { margin: 0; font-size: 12px; font-weight: 700; color: var(--text-sub); letter-spacing: 0.04em; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.seg-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.field-line { display: flex; align-items: center; gap: 10px; }
+.field-line .range-label { min-width: 60px; }
+select, .num-input { flex: 1; min-width: 0; height: 42px; padding: 0 10px; border: 0; border-radius: var(--radius); background: rgb(255 255 255 / 0.92); box-shadow: inset 0 1px 2px rgb(15 40 80 / 0.10), 0 0 0 1px rgb(30 58 100 / 0.26); font-size: 13.5px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; width: 100%; padding: 0 4px; border: 0; border-radius: 3px; background: transparent; cursor: pointer; text-align: left; font-size: 13.5px; }
+.switch-row:hover { background: rgb(48 138 242 / 0.08); }
+.sw-track { position: relative; flex: none; width: 38px; height: 22px; border-radius: 4px; background: rgb(100 116 139 / 0.34); }
+.sw-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 3px; background: #fff; box-shadow: 0 1px 2px rgb(15 40 80 / 0.30); transition: transform 0.15s ease; }
+.switch-row[aria-checked='true'] .sw-track { background: rgb(var(--accent)); }
+.switch-row[aria-checked='true'] .sw-thumb { transform: translateX(16px); }
+.kv-box { display: flex; flex-direction: column; padding: 4px 8px; border-radius: var(--radius); background: rgb(255 255 255 / 0.72); box-shadow: inset 0 0 0 1px rgb(30 58 100 / 0.18); font-size: 12.5px; }
+.kv { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.kv span:first-child { color: var(--text-sub); }
+.kv strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kv strong.is-ok { color: var(--ok-text); }
+.kv strong.is-ng { color: var(--ng-text); }
+.rule { height: 1px; background: linear-gradient(90deg, transparent, rgb(30 58 100 / 0.16), transparent); }
+.hint { margin: 0; font-size: 12px; color: var(--text-sub); line-height: 1.5; }
+
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 120; transform: translateX(-50%); padding: 9px 16px; border-radius: var(--radius); background: rgb(15 23 42 / 0.90); color: #fff; font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.18s ease; max-width: calc(100vw - 24px); text-align: center; }
+.toast.show { opacity: 1; }
+
+@media (max-width: 600px) {
+  .modal { place-items: end stretch; padding: 0; }
+  .sheet { width: 100%; max-height: 86dvh; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .brand-name { display: none; }
+  .main { padding-top: 10px; }
+  .toolbar .btn { min-height: 44px; padding: 0 10px; }
+}
+</style>
+</head>
+<body>
+
+<header class="header glass">
+  <div class="brand on-glass-text">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"/></svg>
+    <span class="brand-name">QRアート</span>
+  </div>
+  <div class="hdr-spacer"></div>
+  <div class="status-chip" id="headerStatus" role="status" aria-live="polite">判定中</div>
+  <button class="btn hdr primary" type="button" onclick="app.openExport()">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    <span>書き出し</span>
+  </button>
+  <button class="btn hdr icon-only" type="button" aria-label="詳細設定" title="詳細設定" onclick="app.openSettings()">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+  </button>
+</header>
+
+<main class="main">
+  <div class="stack">
+    <input class="url-input" type="text" id="qrTextInput" value="https://example.com" placeholder="QRに入れるURLや文字を入力" aria-label="QRに入れるURLや文字" autocomplete="off" spellcheck="false" oninput="app.onTextInput(this.value)">
+
+    <!-- 3つのやり方 -->
+    <div class="mode-tabs" role="group" aria-label="作り方">
+      <button class="mode-tab" type="button" data-mode="qart" aria-pressed="true" onclick="app.setMode('qart')">QArt（白抜き）</button>
+      <button class="mode-tab" type="button" data-mode="free" aria-pressed="false" onclick="app.setMode('free')">誤り訂正のみ</button>
+      <button class="mode-tab" type="button" data-mode="guide" aria-pressed="false" onclick="app.setMode('guide')">落書き保護</button>
+    </div>
+
+    <div class="qr-card" id="qrCard">
+      <canvas id="renderCanvas"></canvas>
+      <canvas id="overlayCanvas"></canvas>
+    </div>
+
+    <div>
+      <div class="caption-row">
+        <span id="modeCaption">ペンで描くと、中心で判定してQArtにも反映されます</span>
+        <strong id="meterLabel">0 / 0</strong>
+      </div>
+      <div class="meter"><div id="errMeter"></div></div>
+      <div class="score-row" title="中心ずれ・ぼかし・明暗の偏りをシミュレーションして測った、カメラで認識されやすさの目安です">
+        <span>認識しやすさ</span>
+        <strong id="scoreVal">-</strong>
+        <span class="score-sub" id="scoreSub"></span>
+      </div>
+      <div class="score-meter"><div id="scoreMeter"></div></div>
+    </div>
+
+    <!-- 共通ツールバー -->
+    <div class="toolbar">
+      <button class="btn sm" type="button" id="btnToolDraw" aria-pressed="true" onclick="app.setTool('draw')">ペン</button>
+      <button class="btn sm" type="button" id="btnToolDot" aria-pressed="false" onclick="app.setTool('dot')" title="四角いドット単位で打つ">ドット</button>
+      <button class="btn sm" type="button" id="btnToolErase" aria-pressed="false" onclick="app.setTool('erase')">消し</button>
+      <button class="btn sm" type="button" id="btnInk" onclick="app.toggleInk()" title="黒／白の切り替え">
+        <span class="ink-dot" id="inkDot" style="background:#000"></span>
+        <span id="inkLabel">黒</span>
+      </button>
+      <button class="btn sm icon-only" type="button" id="btnUndo" disabled aria-label="元に戻す" title="元に戻す" onclick="app.undo()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+      </button>
+      <button class="btn sm icon-only" type="button" id="btnRedo" disabled aria-label="やり直す" title="やり直す" onclick="app.redo()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+      </button>
+      <button class="btn sm" type="button" id="btnKeepBase" aria-pressed="true" onclick="app.toggleFlag('keepBase')" title="出力に背景の四角いQRドットを含めるか切り替え">背景ドット</button>
+      <button class="btn sm" type="button" id="btnQuickPunch" aria-pressed="false" onclick="app.toggleFlag('autoPunch')" title="黒線が踏んだ白マス中心だけ小さく白抜き">ちょっと白抜き</button>
+      <button class="btn sm" type="button" id="btnAnimToggle" aria-pressed="false" onclick="app.toggleAnimPanel()" title="コマ割り・再生・FPS調整を開く">アニメ</button>
+      <button class="btn sm danger" type="button" onclick="app.clearFrame()">消去</button>
+    </div>
+
+    <!-- アニメーションパネル（「アニメ」を押したときだけ表示。コマごとに読取OK/NGを確認しながら直せる） -->
+    <div class="anim-panel" id="animPanel" hidden>
+      <div class="anim-row">
+        <button class="btn sm" type="button" id="btnPlay" onclick="app.togglePlay()">
+          <svg width="14" height="14" id="playIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+          <span id="playLabel">再生</span>
+        </button>
+        <label class="anim-fps" title="アニメーションの再生速度（1秒あたりのコマ数）">
+          <span>FPS</span>
+          <input type="number" id="fpsInput" value="6" min="1" max="24" onchange="app.setFps(this.value)">
+        </label>
+        <label class="check-inline">
+          <input type="checkbox" id="onionCheck" onchange="app.render()">
+          <span>前コマ重ね</span>
+        </label>
+        <span style="flex:1 1 auto"></span>
+        <button class="btn sm" type="button" onclick="app.addFrame()" title="空のコマを追加">＋</button>
+        <button class="btn sm" type="button" onclick="app.duplicateFrame()" title="今のコマを複製">複製</button>
+        <button class="btn sm danger" type="button" onclick="app.deleteFrame()" title="今のコマを削除">削除</button>
+      </div>
+      <div class="frame-strip" id="frameStrip"></div>
+      <div class="anim-row" style="justify-content:space-between">
+        <span class="hint">各コマを個別に直せます（赤枠は読取NG）。再生中でもキャンバスを触るとそのコマで一時停止して修正できます。</span>
+        <button class="btn sm" type="button" onclick="app.generateWobbleFrames()" title="今のコマを元に4コマのゆらぎアニメを作成">ゆらぎ4コマ生成</button>
+      </div>
+    </div>
+
+    <!-- QArt専用補助 -->
+    <div class="sub-bar" id="qartSubBar">
+      <div class="range-wrap">
+        <span class="range-label">先頭白抜</span>
+        <input type="range" class="is-pop" id="wipeSlider" min="0" max="13" step="1" value="8" oninput="app.setWipe(this.value)">
+        <span class="range-val" id="wipeVal">8 / 13</span>
+        <button class="btn sm" type="button" onclick="app.seedCat()">見本ねこ</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ===== 詳細設定シート ===== -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="scrim" onclick="app.closeSettings()"></div>
+  <section class="sheet glass is-active" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="sheet-head">
+      <h2 class="sheet-title on-glass-text" id="setTitle">詳細設定</h2>
+      <button class="sheet-close" type="button" aria-label="閉じる" onclick="app.closeSettings()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body content-panel">
+      <div class="set-group">
+        <h3 class="set-title">読み込み結果（現在のコマ）</h3>
+        <div class="kv-box">
+          <div class="kv"><span>中心1点判定</span><strong id="vCenter">-</strong></div>
+          <div class="kv"><span>3×3平均判定</span><strong id="vArea">-</strong></div>
+          <div class="kv"><span>読取内容</span><strong id="vText">-</strong></div>
+          <div class="kv"><span>誤り訂正</span><strong id="vErr">0 / 0</strong></div>
+          <div class="kv"><span>白面積</span><strong id="vWhite">-</strong></div>
+          <div class="kv"><span>認識しやすさ</span><strong id="vScore">-</strong></div>
+          <div class="kv"><span>ずれ耐性（±0.25マス）</span><strong id="vShift">-</strong></div>
+          <div class="kv"><span>ぼかし耐性</span><strong id="vBlur">-</strong></div>
+          <div class="kv"><span>明暗・ノイズ耐性</span><strong id="vNoise">-</strong></div>
+        </div>
+      </div>
+
+      <div class="rule"></div>
+
+      <div class="set-group">
+        <h3 class="set-title">ペン設定</h3>
+        <div class="seg seg-4" id="brushRow">
+          <button class="btn sm" type="button" data-model="Cobalt" aria-pressed="true" onclick="app.setBrush('Cobalt')">均等</button>
+          <button class="btn sm" type="button" data-model="Velvet" aria-pressed="false" onclick="app.setBrush('Velvet')">毛筆</button>
+          <button class="btn sm" type="button" data-model="Rococo" aria-pressed="false" onclick="app.setBrush('Rococo')">払い</button>
+          <button class="btn sm" type="button" data-model="Meteor" aria-pressed="false" onclick="app.setBrush('Meteor')">流星</button>
+        </div>
+        <div class="range-wrap">
+          <span class="range-label" style="min-width:60px">太さ</span>
+          <input type="range" id="widthSlider" min="2" max="40" step="0.5" value="14" oninput="app.setWidth(this.value)">
+          <span class="range-val" id="widthVal">14 px</span>
+        </div>
+        <div class="range-wrap">
+          <span class="range-label" style="min-width:60px">手ブレ補正</span>
+          <input type="range" id="smoothSlider" min="1" max="15" step="1" value="3" oninput="app.setSmooth(this.value)">
+          <span class="range-val" id="smoothVal">3</span>
+        </div>
+      </div>
+
+      <div class="rule"></div>
+
+      <div class="set-group">
+        <h3 class="set-title">表示と出力のしかた</h3>
+        <button class="switch-row" type="button" role="switch" id="swKeepBase" aria-checked="true" onclick="app.toggleFlag('keepBase')"><span>背景の四角ドットも出力に含める</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+        <button class="switch-row" type="button" role="switch" id="swHideUnderPen" aria-checked="true" onclick="app.toggleFlag('hideUnderPen')"><span>ペンで黒く塗った下の四角ドットは隠す</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+        <button class="switch-row" type="button" role="switch" id="swPunch" aria-checked="false" onclick="app.toggleFlag('autoPunch')"><span>白マス中心だけちょっと白抜き</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+        <div class="range-wrap">
+          <span class="range-label" style="min-width:60px">白抜き径</span>
+          <input type="range" id="punchSlider" min="0.16" max="0.46" step="0.02" value="0.26" oninput="app.setPunch(this.value)">
+          <span class="range-val" id="punchVal">26%</span>
+        </div>
+        <button class="switch-row" type="button" role="switch" id="swFill" aria-checked="false" onclick="app.toggleFlag('autoFill')"><span>不足した黒中心を自動補完</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+        <button class="switch-row" type="button" role="switch" id="swDots" aria-checked="false" onclick="app.toggleFlag('showDots')"><span>中心ドットガイドを表示</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+        <div class="range-wrap">
+          <span class="range-label" style="min-width:60px">下絵濃さ</span>
+          <input type="range" id="baseAlphaSlider" min="0" max="1" step="0.05" value="0.22" oninput="app.setBaseAlpha(this.value)">
+          <span class="range-val" id="baseAlphaVal">22%</span>
+        </div>
+        <button class="switch-row" type="button" role="switch" id="swByteMap" aria-checked="false" onclick="app.toggleFlag('showByteMap')"><span>誤り訂正: 1バイト区画を表示</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+        <button class="switch-row" type="button" role="switch" id="swLockFinder" aria-checked="false" onclick="app.toggleFlag('lockFinder')"><span>3隅の切り出し枠を保護</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+        <button class="switch-row" type="button" role="switch" id="swLockFormat" aria-checked="false" onclick="app.toggleFlag('lockFormat')"><span>左上フォーマット情報を保護</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+        <button class="switch-row" type="button" role="switch" id="swGlass" aria-checked="true" onclick="app.toggleFlag('glass')"><span>ガラス透過効果</span><span class="sw-track"><span class="sw-thumb"></span></span></button>
+      </div>
+
+      <div class="rule"></div>
+
+      <div class="set-group">
+        <h3 class="set-title">QR構造</h3>
+        <div class="field-line">
+          <span class="range-label">サイズ</span>
+          <select id="qrVersion" onchange="app.onConfigChange()">
+            <option value="0">自動（最小）</option>
+            <option value="1">V1（21×21）</option>
+            <option value="2">V2（25×25）</option>
+            <option value="3">V3（29×29）</option>
+            <option value="4">V4（33×33）</option>
+            <option value="5" selected>V5（37×37）</option>
+            <option value="6">V6（41×41）</option>
+          </select>
+        </div>
+        <div class="field-line">
+          <span class="range-label">訂正</span>
+          <select id="qrEc" onchange="app.onConfigChange()">
+            <option value="L" selected>L（7%・QArt自由域最大）</option>
+            <option value="M">M（15%）</option>
+            <option value="Q">Q（25%）</option>
+            <option value="H">H（30%・訂正数最大）</option>
+          </select>
+        </div>
+        <div class="field-line">
+          <span class="range-label">マスク</span>
+          <select id="qrMask" onchange="app.onConfigChange()">
+            <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option>
+            <option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="rule"></div>
+
+      <div class="set-group">
+        <h3 class="set-title">プロジェクト保存</h3>
+        <div class="seg">
+          <button class="btn sm" type="button" onclick="app.saveJson()">JSON保存</button>
+          <button class="btn sm" type="button" onclick="document.getElementById('jsonLoader').click()">JSON読込</button>
+        </div>
+        <input type="file" id="jsonLoader" accept=".json" hidden onchange="app.loadJson(this)">
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== 書き出しシート（FPSはアニメ形式のときだけ表示） ===== -->
+<div class="modal" id="exportModal" hidden>
+  <div class="scrim" onclick="app.closeExport()"></div>
+  <section class="sheet glass is-active" role="dialog" aria-modal="true" aria-labelledby="expTitle">
+    <div class="sheet-head">
+      <h2 class="sheet-title on-glass-text" id="expTitle">書き出し</h2>
+      <button class="sheet-close" type="button" aria-label="閉じる" onclick="app.closeExport()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body content-panel">
+      <div class="set-group">
+        <div class="field-line">
+          <span class="range-label">形式</span>
+          <select id="exportFormat" onchange="app.syncExportModal()">
+            <option value="png">現在のコマ（PNG）</option>
+            <option value="svg">現在のコマ（SVGベクター）</option>
+            <option value="gif">アニメーション（GIF・全コマ）</option>
+            <option value="apng">アニメーション（APNG・全コマ）</option>
+            <option value="zip">連番PNG（ZIP・全コマ）</option>
+          </select>
+        </div>
+        <div class="field-line">
+          <span class="range-label">サイズ</span>
+          <select id="exportSize">
+            <option value="512">512 × 512 px</option>
+            <option value="768" selected>768 × 768 px</option>
+            <option value="1024">1024 × 1024 px</option>
+          </select>
+        </div>
+        <div class="field-line" id="exportFpsRow" hidden>
+          <span class="range-label">FPS</span>
+          <input class="num-input" type="number" id="exportFps" value="6" min="1" max="24" onchange="app.setFps(this.value)">
+        </div>
+        <p class="hint" id="exportAnimNote" hidden></p>
+        <button class="switch-row" type="button" role="switch" id="swQuiet" aria-checked="true" onclick="app.toggleFlag('quiet')">
+          <span>周囲に白い余白（4マス分）を付ける</span><span class="sw-track"><span class="sw-thumb"></span></span>
+        </button>
+      </div>
+      <button class="btn primary" type="button" style="width:100%" onclick="app.doExport()">ダウンロード</button>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+function notify(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(notify._t); notify._t = setTimeout(() => el.classList.remove('show'), 2400);
+}
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/* ===== 自前エンコーダ (ZIP / PNG / APNG / GIF) ===== */
+const CRC32 = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+  return t;
+})();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC32[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const pngChunk = (type, data) => {
+  const tb = new TextEncoder().encode(type), out = new Uint8Array(12 + data.length);
+  new DataView(out.buffer).setUint32(0, data.length); out.set(tb, 4); out.set(data, 8);
+  new DataView(out.buffer).setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+};
+const PNG_SIG = new Uint8Array([137,80,78,71,13,10,26,10]);
+function zlibFixed(bytes) {
+  const n = bytes.length, out = []; let buf = 0, cnt = 0;
+  const w = (v, nb) => { buf |= v << cnt; cnt += nb; while (cnt >= 8) { out.push(buf & 255); buf >>= 8; cnt -= 8; } };
+  const rev = (c, l) => { let r = 0; for (let i = 0; i < l; i++) r = (r << 1) | ((c >> i) & 1); return r; };
+  const ls = new Uint16Array(288), ll = new Uint8Array(288);
+  for (let s = 0; s < 288; s++) {
+    if (s < 144) { ls[s] = rev(0x30 + s, 8); ll[s] = 8; }
+    else if (s < 256) { ls[s] = rev(0x190 + s - 144, 9); ll[s] = 9; }
+    else if (s < 280) { ls[s] = rev(s - 256, 7); ll[s] = 7; }
+    else { ls[s] = rev(0xC0 + s - 280, 8); ll[s] = 8; }
+  }
+  const LB = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258], LE = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DB = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577], DE = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  w(1, 1); w(1, 2);
+  const HS = 1 << 14, head = new Int32Array(HS).fill(-1), prev = new Int32Array(n).fill(-1);
+  const hash = i => ((bytes[i] << 9) ^ (bytes[i + 1] << 4) ^ bytes[i + 2]) & (HS - 1);
+  let i = 0;
+  while (i < n) {
+    let bL = 0, bD = 0;
+    if (i + 2 < n) {
+      const h = hash(i); let c = head[h], ch = 0; const mL = Math.min(258, n - i);
+      while (c >= 0 && i - c <= 32768 && ch < 24) {
+        if (bytes[c + bL] === bytes[i + bL]) { let l = 0; while (l < mL && bytes[c + l] === bytes[i + l]) l++; if (l >= 3 && l > bL) { bL = l; bD = i - c; if (l === mL) break; } }
+        c = prev[c]; ch++;
+      }
+      prev[i] = head[h]; head[h] = i;
+    }
+    if (bL >= 3) {
+      let li = 28; while (li > 0 && LB[li] > bL) li--; w(ls[257 + li], ll[257 + li]); if (LE[li]) w(bL - LB[li], LE[li]);
+      let di = 29; while (di > 0 && DB[di] > bD) di--; w(rev(di, 5), 5); if (DE[di]) w(bD - DB[di], DE[di]);
+      const end = i + bL; for (let j = i + 1; j < end && j + 2 < n; j++) { const h = hash(j); prev[j] = head[h]; head[h] = j; } i = end;
+    } else { w(ls[bytes[i]], ll[bytes[i]]); i++; }
+  }
+  w(ls[256], ll[256]); if (cnt > 0) out.push(buf & 255);
+  let a = 1, b = 0; for (let k = 0; k < n; k++) { a = (a + bytes[k]) % 65521; b = (b + a) % 65521; }
+  const ad = ((b << 16) | a) >>> 0, r = new Uint8Array(2 + out.length + 4);
+  r[0] = 0x78; r[1] = 0x9C; r.set(out, 2);
+  r[r.length - 4] = (ad >>> 24) & 255; r[r.length - 3] = (ad >>> 16) & 255; r[r.length - 2] = (ad >>> 8) & 255; r[r.length - 1] = ad & 255;
+  return r;
+}
+function rawSub(rgba, w, h) {
+  const rb = w * 4, out = new Uint8Array(h * (1 + rb));
+  for (let y = 0; y < h; y++) { const s = y * rb, d = y * (1 + rb); out[d] = 1; for (let x = 0; x < rb; x++) out[d + 1 + x] = (rgba[s + x] - (x >= 4 ? rgba[s + x - 4] : 0)) & 255; }
+  return out;
+}
+function encodePng(cvs) {
+  const w = cvs.width, h = cvs.height, ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, w); dv.setUint32(4, h); ihdr[8] = 8; ihdr[9] = 6;
+  return new Blob([PNG_SIG, pngChunk('IHDR', ihdr), pngChunk('IDAT', zlibFixed(rawSub(cvs.getContext('2d').getImageData(0, 0, w, h).data, w, h))), pngChunk('IEND', new Uint8Array(0))], { type: 'image/png' });
+}
+function encodeApng(cvss, delayMs) {
+  const w = cvss[0].width, h = cvss[0].height, ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, w); dv.setUint32(4, h); ihdr[8] = 8; ihdr[9] = 6;
+  const actl = new Uint8Array(8); new DataView(actl.buffer).setUint32(0, cvss.length);
+  const parts = [PNG_SIG, pngChunk('IHDR', ihdr), pngChunk('acTL', actl)], dn = Math.max(1, Math.min(65535, Math.round(delayMs))); let seq = 0;
+  cvss.forEach((c, i) => {
+    const fc = new Uint8Array(26), fv = new DataView(fc.buffer); fv.setUint32(0, seq++); fv.setUint32(4, w); fv.setUint32(8, h); fv.setUint16(20, dn); fv.setUint16(22, 1000); fc[24] = 1;
+    parts.push(pngChunk('fcTL', fc));
+    const cp = zlibFixed(rawSub(c.getContext('2d').getImageData(0, 0, w, h).data, w, h));
+    if (i === 0) parts.push(pngChunk('IDAT', cp)); else { const fd = new Uint8Array(4 + cp.length); new DataView(fd.buffer).setUint32(0, seq++); fd.set(cp, 4); parts.push(pngChunk('fdAT', fd)); }
+  });
+  parts.push(pngChunk('IEND', new Uint8Array(0))); return new Blob(parts, { type: 'image/png' });
+}
+async function makeZip(files) {
+  const enc = new TextEncoder(), ch = [], ce = []; let off = 0;
+  for (const f of files) {
+    const nb = enc.encode(f.name), d = new Uint8Array(await f.data.arrayBuffer()), crc = crc32(d);
+    const l = new DataView(new ArrayBuffer(30)); l.setUint32(0, 0x04034b50, true); l.setUint16(4, 20, true); l.setUint16(6, 0x0800, true); l.setUint32(14, crc, true); l.setUint32(18, d.length, true); l.setUint32(22, d.length, true); l.setUint16(26, nb.length, true);
+    ch.push(new Uint8Array(l.buffer), nb, d);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, d.length, true); c.setUint32(24, d.length, true); c.setUint16(28, nb.length, true); c.setUint32(42, off, true);
+    ce.push(new Uint8Array(c.buffer), nb); off += 30 + nb.length + d.length;
+  }
+  const cs = ce.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob([...ch, ...ce, new Uint8Array(e.buffer)], { type: 'application/zip' });
+}
+function gifLzw(idx, mc) {
+  const cl = 1 << mc, eoi = cl + 1, out = []; let buf = 0, cnt = 0, sz = mc + 1, nx = eoi + 1, dict = new Map();
+  const em = c => { buf |= c << cnt; cnt += sz; while (cnt >= 8) { out.push(buf & 255); buf >>= 8; cnt -= 8; } };
+  em(cl); let pf = idx[0];
+  for (let i = 1; i < idx.length; i++) {
+    const px = idx[i], k = pf * 256 + px, h = dict.get(k);
+    if (h !== undefined) pf = h; else { em(pf); if (nx < 4096) { dict.set(k, nx++); if (nx > (1 << sz) && sz < 12) sz++; } else { em(cl); dict = new Map(); sz = mc + 1; nx = eoi + 1; } pf = px; }
+  }
+  em(pf); em(eoi); if (cnt > 0) out.push(buf & 255); return new Uint8Array(out);
+}
+function encodeGif(cvss, delayMs) {
+  const w = cvss[0].width, h = cvss[0].height, fd = cvss.map(c => c.getContext('2d').getImageData(0, 0, w, h).data);
+  const cm = new Map(), pal = []; let ov = false;
+  for (const d of fd) { for (let i = 0; i < d.length; i += 4) { const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2]; if (!cm.has(k)) { if (pal.length >= 256) { ov = true; break; } cm.set(k, pal.length); pal.push([d[i], d[i + 1], d[i + 2]]); } } if (ov) break; }
+  let io;
+  if (!ov) io = (r, g, b) => cm.get((r << 16) | (g << 8) | b);
+  else { pal.length = 0; const qm = new Map(); io = (r, g, b) => { const k = ((r >> 5) << 5) | ((g >> 5) << 2) | (b >> 6); let x = qm.get(k); if (x === undefined) { x = pal.length; qm.set(k, x); pal.push([((k >> 5) & 7) * 36, ((k >> 2) & 7) * 36, (k & 3) * 85]); } return x; }; for (const d of fd) for (let i = 0; i < d.length; i += 4) io(d[i], d[i + 1], d[i + 2]); }
+  let pb = 1; while ((1 << pb) < pal.length) pb++;
+  const ps = 1 << pb, mc = Math.max(2, pb), b = [], psS = s => { for (let i = 0; i < s.length; i++) b.push(s.charCodeAt(i)); }, p16 = v => b.push(v & 255, (v >> 8) & 255);
+  psS('GIF89a'); p16(w); p16(h); b.push(0x80 | ((pb - 1) << 4) | (pb - 1), 0, 0);
+  for (let i = 0; i < ps; i++) { const c = pal[i] || [255, 255, 255]; b.push(c[0], c[1], c[2]); }
+  b.push(0x21, 0xFF, 11); psS('NETSCAPE2.0'); b.push(3, 1, 0, 0, 0);
+  const cs = Math.max(2, Math.round(delayMs / 10));
+  for (const d of fd) {
+    const idx = new Uint8Array(w * h); for (let p = 0, i = 0; p < idx.length; p++, i += 4) idx[p] = io(d[i], d[i + 1], d[i + 2]);
+    b.push(0x21, 0xF9, 4, 0x04); p16(cs); b.push(0, 0, 0x2C); p16(0); p16(0); p16(w); p16(h); b.push(0, mc);
+    const cp = gifLzw(idx, mc); for (let i = 0; i < cp.length; i += 255) { const sb = cp.subarray(i, i + 255); b.push(sb.length); for (const x of sb) b.push(x); } b.push(0);
+  }
+  b.push(0x3B); return new Blob([new Uint8Array(b)], { type: 'image/gif' });
+}
+
+/* ===== QRエンジン + 高速 Uint32 GF(2) QArt ===== */
+const QR_SPEC = {
+  1: { align: [], blocks: { L: [[19,7]], M: [[16,10]], Q: [[13,13]], H: [[9,17]] } },
+  2: { align: [6,18], blocks: { L: [[34,10]], M: [[28,16]], Q: [[22,22]], H: [[16,28]] } },
+  3: { align: [6,22], blocks: { L: [[55,15]], M: [[44,26]], Q: [[17,18],[17,18]], H: [[13,22],[13,22]] } },
+  4: { align: [6,26], blocks: { L: [[80,20]], M: [[32,18],[32,18]], Q: [[24,26],[24,26]], H: [[9,16],[9,16],[9,16],[9,16]] } },
+  5: { align: [6,30], blocks: { L: [[108,26]], M: [[43,24],[43,24]], Q: [[15,18],[15,18],[16,18],[16,18]], H: [[11,22],[11,22],[12,22],[12,22]] } },
+  6: { align: [6,34], blocks: { L: [[68,18],[68,18]], M: [[27,16],[27,16],[27,16],[27,16]], Q: [[19,24],[19,24],[19,24],[19,24]], H: [[15,28],[15,28],[15,28],[15,28]] } },
+};
+const QR_EC = { M: 0, L: 1, H: 2, Q: 3 };
+const GF_E = new Uint8Array(512), GF_L = new Uint8Array(256);
+(() => { let x = 1; for (let i = 0; i < 255; i++) { GF_E[i] = x; GF_L[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; } for (let i = 255; i < 512; i++) GF_E[i] = GF_E[i - 255]; })();
+const gMul = (a, b) => (a && b ? GF_E[GF_L[a] + GF_L[b]] : 0);
+const gDiv = (a, b) => (a ? GF_E[(GF_L[a] + 255 - GF_L[b]) % 255] : 0);
+const pEval = (p, x) => { let y = 0; for (let i = 0; i < p.length; i++) y = gMul(y, x) ^ p[i]; return y; };
+const pScale = (p, x) => p.map(c => gMul(c, x));
+const pAdd = (p, q) => { const l = Math.max(p.length, q.length), r = new Array(l).fill(0); for (let i = 0; i < p.length; i++) r[i + l - p.length] ^= p[i]; for (let i = 0; i < q.length; i++) r[i + l - q.length] ^= q[i]; return r; };
+const pMul = (p, q) => { const r = new Array(p.length + q.length - 1).fill(0); for (let j = 0; j < q.length; j++) for (let i = 0; i < p.length; i++) r[i + j] ^= gMul(p[i], q[j]); return r; };
+const _rsG = new Map();
+const rsGen = n => { if (!_rsG.has(n)) { let g = [1]; for (let i = 0; i < n; i++) g = pMul(g, [1, GF_E[i]]); _rsG.set(n, g); } return _rsG.get(n); };
+function rsEncode(d, ns) { const g = rsGen(ns), m = new Uint8Array(d.length + ns); m.set(d); for (let i = 0; i < d.length; i++) { const c = m[i]; if (c) for (let j = 1; j < g.length; j++) m[i + j] ^= gMul(g[j], c); } return Array.from(m.slice(d.length)); }
+function rsDecode(mIn, ns) {
+  const m = Array.from(mIn), sy = Array.from({ length: ns }, (_, i) => pEval(m, GF_E[i]));
+  if (sy.every(v => v === 0)) return { ok: true, data: m, errors: 0 };
+  let el = [1], ol = [1];
+  for (let i = 0; i < ns; i++) {
+    let dl = sy[i]; for (let j = 1; j < el.length; j++) dl ^= gMul(el[el.length - 1 - j], sy[i - j]); ol = ol.concat([0]);
+    if (dl) { if (ol.length > el.length) { const nl = pScale(ol, dl); ol = pScale(el, gDiv(1, dl)); el = nl; } el = pAdd(el, pScale(ol, dl)); }
+  }
+  const er = el.length - 1; if (er * 2 > ns) return { ok: false, errors: er, maxErrors: Math.floor(ns / 2) };
+  const nM = m.length, ep = [], xl = [];
+  for (let p = 0; p < nM; p++) { const X = GF_E[(nM - 1 - p) % 255]; if (pEval(el, gDiv(1, X)) === 0) { ep.push(p); xl.push(X); } }
+  if (ep.length !== er) return { ok: false, errors: -1, maxErrors: Math.floor(ns / 2) };
+  const om = pMul(sy.slice().reverse(), el).slice(-ns);
+  for (let i = 0; i < ep.length; i++) { const Xi = gDiv(1, xl[i]); let dn = 1; for (let j = 0; j < ep.length; j++) if (j !== i) dn = gMul(dn, 1 ^ gMul(xl[j], Xi)); m[ep[i]] ^= gDiv(pEval(om, Xi), dn); }
+  if (!Array.from({ length: ns }, (_, i) => pEval(m, GF_E[i])).every(v => v === 0)) return { ok: false, errors: er, maxErrors: Math.floor(ns / 2) };
+  return { ok: true, data: m, errors: er };
+}
+function qrFmtBits(ec, mask) {
+  const d5 = (QR_EC[ec] << 3) | mask; let d = d5 << 10;
+  for (let i = 4; i >= 0; i--) if (d & (1 << (i + 10))) d ^= 0b10100110111 << i;
+  const code = ((d5 << 10) | d) ^ 0b101010000010010;
+  return Array.from({ length: 15 }, (_, i) => (code >> (14 - i)) & 1);
+}
+function qrDecFmt(b15) {
+  let v = 0; for (let i = 0; i < 15; i++) v = (v << 1) | (b15[i] & 1); let best = null;
+  for (const ec of ['L','M','Q','H']) for (let m = 0; m < 8; m++) {
+    const fb = qrFmtBits(ec, m); let ref = 0; for (let i = 0; i < 15; i++) ref = (ref << 1) | fb[i];
+    let x = v ^ ref, d = 0; while (x) { d += x & 1; x >>= 1; } if (!best || d < best.dist) best = { ec, mask: m, dist: d };
+  }
+  return best && best.dist <= 3 ? best : null;
+}
+function qrMask(m, r, c) {
+  switch (m) {
+    case 0: return ((r + c) % 2) === 0 ? 1 : 0; case 1: return (r % 2) === 0 ? 1 : 0; case 2: return (c % 3) === 0 ? 1 : 0; case 3: return ((r + c) % 3) === 0 ? 1 : 0;
+    case 4: return ((Math.floor(r / 2) + Math.floor(c / 3)) % 2) === 0 ? 1 : 0; case 5: return (((r * c) % 2) + ((r * c) % 3)) === 0 ? 1 : 0;
+    case 6: return ((((r * c) % 2) + ((r * c) % 3)) % 2) === 0 ? 1 : 0; case 7: return ((((r + c) % 2) + ((r * c) % 3)) % 2) === 0 ? 1 : 0;
+  }
+  return 0;
+}
+const _lay = new Map();
+function qrLayout(ver) {
+  if (_lay.has(ver)) return _lay.get(ver);
+  const sp = QR_SPEC[ver], n = 17 + 4 * ver, isF = Array.from({ length: n }, () => new Uint8Array(n)), fV = Array.from({ length: n }, () => new Uint8Array(n));
+  const sf = (r, c, v) => { isF[r][c] = 1; fV[r][c] = v ? 1 : 0; };
+  const df = (r0, c0) => { for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) { const r = r0 + dr, c = c0 + dc; if (r < 0 || r >= n || c < 0 || c >= n) continue; const io = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6; sf(r, c, io && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)) ? 1 : 0); } };
+  df(0, 0); df(0, n - 7); df(n - 7, 0);
+  for (let i = 0; i <= 8; i++) { if (i !== 6) { sf(8, i, 0); sf(i, 8, 0); } if (i < 8) { sf(8, n - 1 - i, 0); sf(n - 1 - i, 8, 0); } }
+  sf(n - 8, 8, 1);
+  for (let i = 8; i < n - 8; i++) { sf(6, i, (i % 2) === 0 ? 1 : 0); sf(i, 6, (i % 2) === 0 ? 1 : 0); }
+  for (const ar of sp.align) for (const ac of sp.align) { if ((ar === 6 && ac === 6) || (ar === 6 && ac === n - 7) || (ar === n - 7 && ac === 6)) continue; for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) sf(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1 ? 1 : 0); }
+  const coords = []; let c = n - 1, up = true;
+  while (c > 0) { if (c === 6) c--; for (let st = 0; st < n; st++) { const r = up ? n - 1 - st : st; for (const dc of [0, -1]) if (!isF[r][c + dc]) coords.push([r, c + dc]); } up = !up; c -= 2; }
+  const role = Array.from({ length: n }, () => new Array(n).fill('data'));
+  const mk = (r0, c0, r1, c1, nm) => { for (let r = Math.max(0, r0); r <= Math.min(n - 1, r1); r++) for (let cc = Math.max(0, c0); cc <= Math.min(n - 1, c1); cc++) role[r][cc] = nm; };
+  mk(0, 0, 7, 7, 'finder'); mk(0, n - 8, 7, n - 1, 'finder'); mk(n - 8, 0, n - 1, 7, 'finder');
+  const f1 = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+  const f2 = [[n-1,8],[n-2,8],[n-3,8],[n-4,8],[n-5,8],[n-6,8],[n-7,8],[8,n-8],[8,n-7],[8,n-6],[8,n-5],[8,n-4],[8,n-3],[8,n-2],[8,n-1]];
+  for (const [r, cc] of f1) role[r][cc] = 'format1'; for (const [r, cc] of f2) role[r][cc] = 'format2';
+  const out = { ver, n, isF, fV, coords, role, f1, f2 }; _lay.set(ver, out); return out;
+}
+function qrImap(ver, ec) {
+  const blocks = QR_SPEC[ver].blocks[ec], mD = Math.max(...blocks.map(b => b[0])), mE = Math.max(...blocks.map(b => b[1])), map = [];
+  for (let i = 0; i < mD; i++) for (let bi = 0; bi < blocks.length; bi++) if (i < blocks[bi][0]) map.push({ bi, isEc: false, idx: i });
+  for (let i = 0; i < mE; i++) for (let bi = 0; bi < blocks.length; bi++) if (i < blocks[bi][1]) map.push({ bi, isEc: true, idx: i });
+  const td = blocks.reduce((s, b) => s + b[0], 0), bdg = blocks.map(() => []);
+  let off = 0; for (let bi = 0; bi < blocks.length; bi++) for (let i = 0; i < blocks[bi][0]; i++) bdg[bi].push(off++);
+  return { blocks, map, td, bdg };
+}
+function qrPickVer(text, ec) {
+  const len = new TextEncoder().encode(text).length;
+  for (let v = 1; v <= 6; v++) if (12 + 8 * len <= QR_SPEC[v].blocks[ec].reduce((s, b) => s + b[0], 0) * 8) return v;
+  return null;
+}
+function solveGF2Fast(nVars, cands) {
+  const words = (nVars + 31) >> 5;
+  const pivRow = new Array(nVars).fill(null), pivRhs = new Uint8Array(nVars), pivOrder = [];
+  for (let ci = 0; ci < cands.length; ci++) {
+    const cd = cands[ci], row = cd.row; let rhs = cd.rhs, found = -1;
+    for (let w = words - 1; w >= 0; w--) {
+      let word = row[w];
+      while (word !== 0) {
+        const pb = (w << 5) | (31 - Math.clz32(word)), pRow = pivRow[pb];
+        if (pRow) { for (let k = w; k >= 0; k--) row[k] ^= pRow[k]; rhs ^= pivRhs[pb]; word = row[w]; }
+        else { found = pb; break; }
+      }
+      if (found >= 0) break;
+    }
+    if (found >= 0) { pivRow[found] = row; pivRhs[found] = rhs; pivOrder.push(found); }
+  }
+  pivOrder.sort((a, b) => a - b);
+  const sol = new Uint8Array(nVars);
+  for (let i = 0; i < pivOrder.length; i++) {
+    const pb = pivOrder[i], pRow = pivRow[pb], maxW = pb >> 5; let val = pivRhs[pb];
+    for (let w = 0; w <= maxW; w++) {
+      let m = pRow[w]; if (w === maxW) m ^= (1 << (pb & 31)) >>> 0;
+      while (m !== 0) { const b = 31 - Math.clz32(m); val ^= sol[(w << 5) | b]; m ^= (1 << b) >>> 0; }
+    }
+    sol[pb] = val;
+  }
+  return sol;
+}
+const _ecBasisCache = new Map();
+function getEcBasis(dL, eL, fr) {
+  const key = `${dL}:${eL}:` + fr.map(f => f.lb * 8 + f.b).join(',');
+  if (_ecBasisCache.has(key)) return _ecBasisCache.get(key);
+  const zd = new Uint8Array(dL);
+  const eb = fr.map(f => { zd[f.lb] = 1 << (7 - f.b); const e = rsEncode(zd, eL); zd[f.lb] = 0; return e; });
+  _ecBasisCache.set(key, eb);
+  return eb;
+}
+function generateQR(opts) {
+  const ec = opts.ec || 'L'; let ver = opts.ver || 0;
+  if (ver < 1 || ver > 6) { ver = qrPickVer(opts.text, ec); if (!ver) throw new Error('文字が長すぎます（V6まで）'); }
+  const mask = (opts.mask | 0) & 7, lay = qrLayout(ver), im = qrImap(ver, ec), bl = im.blocks, n = lay.n;
+  const pl = Array.from(new TextEncoder().encode(opts.text)), maxB = im.td * 8;
+  if (12 + 8 * pl.length > maxB) throw new Error(`文字が長すぎます（最大 ${Math.floor((maxB - 12) / 8)} バイト）`);
+  const bits = new Uint8Array(maxB), fix = new Uint8Array(maxB); let p = 0;
+  const push = (v, nb, f) => { for (let i = nb - 1; i >= 0; i--) if (p < maxB) { bits[p] = (v >> i) & 1; fix[p] = f ? 1 : 0; p++; } };
+  push(4, 4, true); push(pl.length, 8, true); for (const b of pl) push(b, 8, true); push(0, Math.min(4, maxB - p), true);
+  const rm = (8 - (p % 8)) % 8; if (rm) push(0, rm, true);
+  let pi = 0; while (p < maxB) { push(pi % 2 === 0 ? 0xec : 0x11, 8, false); pi++; }
+  const dsBytes = new Uint8Array(im.td); for (let i = 0; i < im.td; i++) { let v = 0; for (let b = 0; b < 8; b++) v = (v << 1) | bits[i * 8 + b]; dsBytes[i] = v; }
+  const bd = bl.map((_, bi) => im.bdg[bi].map(g => dsBytes[g]));
+  const bf = bl.map((_, bi) => { const a = []; im.bdg[bi].forEach((g, lb) => { for (let b = 0; b < 8; b++) if (!fix[g * 8 + b]) a.push({ lb, b }); }); return a; });
+  const cellOf = bl.map(b => ({ d: Array.from({ length: b[0] }, () => new Array(8)), e: Array.from({ length: b[1] }, () => new Array(8)) }));
+  const cellByte = Array.from({ length: n }, () => new Array(n).fill(null));
+  im.map.forEach((inf, ci) => { for (let b = 0; b < 8; b++) { const co = lay.coords[ci * 8 + b]; if (!co) continue; if (inf.isEc) cellOf[inf.bi].e[inf.idx][b] = co; else cellOf[inf.bi].d[inf.idx][b] = co; cellByte[co[0]][co[1]] = { ci, bi: inf.bi }; } });
+
+  const qm = opts.qart || 'none';
+  if (qm === 'white' || qm === 'target') {
+    for (let bi = 0; bi < bl.length; bi++) {
+      const [dL, eL] = bl[bi], fr = bf[bi]; if (!fr.length) continue;
+      const base = bd[bi].slice(); for (const f of fr) base[f.lb] &= ~(1 << (7 - f.b));
+      const baseEc = rsEncode(base, eL), eb = getEcBasis(dL, eL, fr);
+      const words = (fr.length + 31) >> 5, cands = [], tg = opts.target;
+      const inf = (r, c) => { if (qm === 'white') return [0, 1]; const v = tg && tg[r] ? tg[r][c] : -1; return v === 1 ? [1, 100] : v === 0 ? [0, 100] : [0, 1]; };
+      fr.forEach((f, j) => {
+        const [r, c] = cellOf[bi].d[f.lb][f.b], [w, pr] = inf(r, c);
+        const row = new Uint32Array(words); row[j >> 5] = (1 << (j & 31)) >>> 0;
+        cands.push({ row, rhs: w ^ qrMask(mask, r, c), pr: pr + 0.01 });
+      });
+      for (let ei = 0; ei < eL; ei++) for (let b = 0; b < 8; b++) {
+        const [r, c] = cellOf[bi].e[ei][b], [w, pr] = inf(r, c), bb = (baseEc[ei] >> (7 - b)) & 1, mb = 1 << (7 - b);
+        const row = new Uint32Array(words);
+        for (let j = 0; j < fr.length; j++) if (eb[j][ei] & mb) row[j >> 5] |= (1 << (j & 31)) >>> 0;
+        cands.push({ row, rhs: w ^ bb ^ qrMask(mask, r, c), pr });
+      }
+      cands.sort((a, b) => b.pr - a.pr);
+      const sol = solveGF2Fast(fr.length, cands);
+      const fin = base.slice(); fr.forEach((f, j) => { if (sol[j]) fin[f.lb] |= 1 << (7 - f.b); }); bd[bi] = fin;
+    }
+  }
+  const be = bl.map((b, bi) => rsEncode(bd[bi], b[1]));
+  const cw = im.map.map(inf => inf.isEc ? be[inf.bi][inf.idx] : bd[inf.bi][inf.idx]);
+  const mat = lay.fV.map(r => new Uint8Array(r)), fb = qrFmtBits(ec, mask);
+  for (let i = 0; i < 15; i++) { const [r1, c1] = lay.f1[i], [r2, c2] = lay.f2[i]; mat[r1][c1] = fb[i]; mat[r2][c2] = fb[i]; }
+  cw.forEach((val, ci) => { for (let b = 0; b < 8; b++) { const [r, c] = lay.coords[ci * 8 + b]; mat[r][c] = ((val >> (7 - b)) & 1) ^ qrMask(mask, r, c); } });
+  for (let i = cw.length * 8; i < lay.coords.length; i++) { const [r, c] = lay.coords[i]; mat[r][c] = qrMask(mask, r, c); }
+  const maxErr = Math.min(...bl.map(b => Math.floor(b[1] / 2))), wipe = Math.max(0, Math.min(opts.wipe | 0, maxErr));
+  if (wipe > 0) for (let bi = 0; bi < bl.length; bi++) for (let li = 0; li < Math.min(wipe, bl[bi][0]); li++) for (let b = 0; b < 8; b++) { const [r, c] = cellOf[bi].d[li][b]; mat[r][c] = 0; }
+  let wc = 0; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!mat[r][c]) wc++;
+  return { ver, ec, mask, n, mat, lay, bl, cellByte, maxErr, wipe, whitePct: Math.round(wc * 100 / (n * n)) };
+}
+function decodeQR(mat) {
+  const n = mat.length, ver = (n - 17) / 4; if (ver < 1 || ver > 6 || !Number.isInteger(ver)) return { ok: false, error: '非対応' };
+  const lay = qrLayout(ver), f1 = qrDecFmt(lay.f1.map(([r, c]) => mat[r][c])), f2 = qrDecFmt(lay.f2.map(([r, c]) => mat[r][c])), fmt = f1 || f2;
+  if (!fmt) return { ok: false, error: '形式NG' };
+  const im = qrImap(ver, fmt.ec), bl = im.blocks, cw = new Uint8Array(im.map.length);
+  for (let i = 0; i < cw.length; i++) { let v = 0; for (let b = 0; b < 8; b++) { const [r, c] = lay.coords[i * 8 + b]; v = (v << 1) | ((mat[r][c] ^ qrMask(fmt.mask, r, c)) & 1); } cw[i] = v; }
+  const bms = bl.map(b => new Uint8Array(b[0] + b[1])); im.map.forEach((inf, i) => { bms[inf.bi][inf.isEc ? bl[inf.bi][0] + inf.idx : inf.idx] = cw[i]; });
+  let mErr = 0; const db = [];
+  for (let bi = 0; bi < bl.length; bi++) {
+    const [dL, eL] = bl[bi], res = rsDecode(bms[bi], eL);
+    if (!res.ok) return { ok: false, error: '訂正超過', maxErrors: Math.floor(eL / 2) };
+    mErr = Math.max(mErr, res.errors); for (let i = 0; i < dL; i++) for (let b = 7; b >= 0; b--) db.push((res.data[i] >> b) & 1);
+  }
+  let p = 0; const rb = k => { let v = 0; for (let i = 0; i < k && p < db.length; i++) v = (v << 1) | db[p++]; return v; }, out = [];
+  while (p + 4 <= db.length) { const md = rb(4); if (md === 0) break; if (md === 4) { const ln = rb(8); for (let i = 0; i < ln; i++) out.push(rb(8)); } else break; }
+  return { ok: true, text: new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(out)), errors: mErr, maxErrors: Math.min(...bl.map(b => Math.floor(b[1] / 2))) };
+}
+function byteUsage(qr, sam) {
+  const dirty = new Set(), bd = qr.bl.map(() => new Set());
+  for (let r = 0; r < qr.n; r++) for (let c = 0; c < qr.n; c++) { const inf = qr.cellByte[r][c]; if (inf && sam[r][c] !== qr.mat[r][c]) { dirty.add(inf.ci); bd[inf.bi].add(inf.ci); } }
+  return { dirty, used: Math.max(0, ...bd.map(s => s.size)), max: qr.maxErr };
+}
+
+/* ===== ベクターペンエンジン ===== */
+const V_EM = 1000, V_KAPPA = 0.5522847498307936;
+const vCl = (v, lo, hi) => (Number.isNaN(v) ? lo : v < lo ? lo : v > hi ? hi : v);
+const vLr = (a, b, t) => a + (b - a) * t;
+const vR3 = v => { const r = Math.round(v * 1000) / 1000; return r === 0 ? 0 : r; };
+const VM = {
+  Cobalt: { sr: 3000, i0: 0, mm: 1, sm: 0 },
+  Velvet: { sr: 3000, i0: 750, mm: 0.3, sm: 1.4 },
+  Rococo: { sr: 3000, i0: 750, mm: 0.3, sm: 1.4, tr: 0.36, tm: 65, tip: 0.6 },
+  Meteor: { sr: 2500, i0: 0, ex: 1.5, gm: 1.8, fr: 0.35 },
+};
+function vOutline(raw, opt, isFinal = true) {
+  const cpx = opt.canvasPx || 560, s = cpx / V_EM;
+  const kept = [];
+  for (const p of raw) {
+    const px = p.x * s, py = p.y * s; if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+    const pr = kept[kept.length - 1]; if (!pr || Math.hypot(px - pr.x, py - pr.y) >= 1) kept.push({ x: px, y: py, t: p.t, p: p.p });
+  }
+  if (!kept.length) return [];
+  const win = vCl(Math.round(opt.smoothing || 3), 1, 20);
+  const fl = (kept.length <= 1 || win === 1) ? kept : kept.map((p, i) => {
+    const f = Math.max(0, i - win + 1); let sx = 0, sy = 0; for (let k = f; k <= i; k++) { sx += kept[k].x; sy += kept[k].y; }
+    return i === kept.length - 1 ? p : { ...p, x: sx / (i - f + 1), y: sy / (i - f + 1) };
+  });
+  const d = VM[opt.model] || VM.Cobalt, base = vCl(opt.baseWidth || 12, 0.5, 50), ws = [];
+  if (opt.model === 'Cobalt') fl.forEach(() => ws.push(base));
+  else {
+    const vel = fl.map((p, i) => i ? (p.t > fl[i - 1].t ? Math.hypot(p.x - fl[i - 1].x, p.y - fl[i - 1].y) / (p.t - fl[i - 1].t) * 1000 : 0) : 0);
+    const bc = v => { const r = vCl(v / d.sr, 0, 1); return vCl(2 * r ** 3 - 5 * r ** 2 + 4 * r, 0, 1); };
+    let al = opt.model === 'Meteor' ? vCl(d.i0 / d.sr, 0, 1) ** d.ex : bc(d.i0);
+    fl.forEach((p, i) => {
+      if (i) al = opt.model === 'Meteor' ? (c => c < al ? (al + c) / 2 : (4 * al + c) / 5)(vCl(vel[i] / d.sr, 0, 1) ** d.ex) : (6 * al + bc(vel[i])) / 7;
+      ws.push(vCl(opt.model === 'Meteor' ? Math.max(0.5 + (1 + base) * d.gm * al, 0.5 + base * d.fr) : Math.min(50, 0.5 + base * (d.mm + d.sm * (0.5 * Math.cos(al * Math.PI) + 0.5))), 0.5, 50));
+    });
+    if (opt.model === 'Rococo' && fl.length >= 2) {
+      const cum = [0]; for (let i = 1; i < fl.length; i++) cum.push(cum[i - 1] + Math.hypot(fl[i].x - fl[i - 1].x, fl[i].y - fl[i - 1].y));
+      const tot = cum[cum.length - 1], tL = Math.min(d.tr * tot, d.tm);
+      if (tL > 0) {
+        const dE = cum.map(c => tot - c), st = Math.min(Math.max(0, dE.findIndex(x => x <= tL)), Math.max(fl.length - 3, 0)), rg = dE[st];
+        if (rg > 0) {
+          let mv = 0; for (let i = st; i < fl.length; i++) mv = Math.max(mv, vel[i]);
+          const str = vCl((mv / 650) * (isFinal ? 1 : 0.35), 0, 1);
+          for (let i = st; i < fl.length; i++) { const u = vCl(1 - dE[i] / rg, 0, 1), t = str * (u ** 0.75); ws[i] = vCl(Math.min(ws[i], ws[i] * (1 - t) + d.tip * t), 0.5, 50); }
+        }
+      }
+    }
+  }
+  const cEm = fl.map(p => ({ x: p.x / s, y: p.y / s })), wEm = ws.map(w => (w * V_EM) / cpx);
+  if (cEm.length === 1) {
+    const { x: cx, y: cy } = cEm[0], r = wEm[0] / 2, k = V_KAPPA * r;
+    return [{ t: 'M', x: vR3(cx + r), y: vR3(cy) }, { t: 'C', a: vR3(cx + r), b: vR3(cy + k), c: vR3(cx + k), d: vR3(cy + r), x: vR3(cx), y: vR3(cy + r) }, { t: 'C', a: vR3(cx - k), b: vR3(cy + r), c: vR3(cx - r), d: vR3(cy + k), x: vR3(cx - r), y: vR3(cy) }, { t: 'C', a: vR3(cx - r), b: vR3(cy - k), c: vR3(cx - k), d: vR3(cy - r), x: vR3(cx), y: vR3(cy - r) }, { t: 'C', a: vR3(cx + k), b: vR3(cy - r), c: vR3(cx + r), d: vR3(cy - k), x: vR3(cx + r), y: vR3(cy) }, { t: 'Z' }];
+  }
+  const sp = [cEm[0]], sw = [wEm[0]];
+  for (let i = 0; i < cEm.length - 1; i++) {
+    const p0 = cEm[Math.max(i - 1, 0)], p1 = cEm[i], p2 = cEm[i + 1], p3 = cEm[Math.min(i + 2, cEm.length - 1)];
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }, c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    const st = vCl(Math.ceil((Math.hypot(c1.x - p1.x, c1.y - p1.y) + Math.hypot(c2.x - c1.x, c2.y - c1.y) + Math.hypot(p2.x - c2.x, p2.y - c2.y)) / 8), 1, 32);
+    for (let k = 1; k <= st; k++) {
+      const t = k / st;
+      if (k === st) sp.push(p2);
+      else { const ax = vLr(p1.x, c1.x, t), ay = vLr(p1.y, c1.y, t), bx = vLr(c1.x, c2.x, t), by = vLr(c1.y, c2.y, t), cx = vLr(c2.x, p2.x, t), cy = vLr(c2.y, p2.y, t); sp.push({ x: vLr(vLr(ax, bx, t), vLr(bx, cx, t), t), y: vLr(vLr(ay, by, t), vLr(by, cy, t), t) }); }
+      sw.push(vLr(wEm[i], wEm[i + 1], t));
+    }
+  }
+  const dir = []; for (let i = 0; i < sp.length - 1; i++) { const dx = sp[i + 1].x - sp[i].x, dy = sp[i + 1].y - sp[i].y, l = Math.hypot(dx, dy) || 1e-6; dir.push({ x: dx / l, y: dy / l }); }
+  const L = [], R = [];
+  for (let i = 0; i < sp.length; i++) {
+    const u1 = dir[Math.max(i - 1, 0)], u2 = dir[Math.min(i, dir.length - 1)];
+    let tx = u1.x + u2.x, ty = u1.y + u2.y, tl = Math.hypot(tx, ty); if (tl < 1e-9) { tx = u2.x; ty = u2.y; } else { tx /= tl; ty /= tl; }
+    const nx = -ty, ny = tx, h = sw[i] / 2;
+    L.push({ x: sp[i].x + nx * h, y: sp[i].y + ny * h }); R.push({ x: sp[i].x - nx * h, y: sp[i].y - ny * h });
+  }
+  const k = sp.length, cmds = [{ t: 'M', x: vR3(L[0].x), y: vR3(L[0].y) }];
+  for (let i = 1; i < k; i++) cmds.push({ t: 'L', x: vR3(L[i].x), y: vR3(L[i].y) });
+  { const c = sp[k - 1], r = sw[k - 1] / 2, u = dir[k - 2], nx = -u.y, ny = u.x, kr = V_KAPPA * r, tx = c.x + r * u.x, ty = c.y + r * u.y; cmds.push({ t: 'C', a: vR3(L[k - 1].x + kr * u.x), b: vR3(L[k - 1].y + kr * u.y), c: vR3(tx + kr * nx), d: vR3(ty + kr * ny), x: vR3(tx), y: vR3(ty) }, { t: 'C', a: vR3(tx - kr * nx), b: vR3(ty - kr * ny), c: vR3(R[k - 1].x + kr * u.x), d: vR3(R[k - 1].y + kr * u.y), x: vR3(R[k - 1].x), y: vR3(R[k - 1].y) }); }
+  for (let i = k - 2; i >= 0; i--) cmds.push({ t: 'L', x: vR3(R[i].x), y: vR3(R[i].y) });
+  { const c = sp[0], r = sw[0] / 2, u = dir[0], nx = -u.y, ny = u.x, kr = V_KAPPA * r, tx = c.x - r * u.x, ty = c.y - r * u.y; cmds.push({ t: 'C', a: vR3(R[0].x - kr * u.x), b: vR3(R[0].y - kr * u.y), c: vR3(tx - kr * nx), d: vR3(ty - kr * ny), x: vR3(tx), y: vR3(ty) }, { t: 'C', a: vR3(tx + kr * nx), b: vR3(ty + kr * ny), c: vR3(L[0].x - kr * u.x), d: vR3(L[0].y - kr * u.y), x: vR3(L[0].x), y: vR3(L[0].y) }); }
+  cmds.push({ t: 'Z' }); return cmds;
+}
+function drawOutline(ctx, cmds, sc) {
+  if (!cmds.length) return; ctx.beginPath();
+  for (const c of cmds) { if (c.t === 'M') ctx.moveTo(c.x * sc, c.y * sc); else if (c.t === 'L') ctx.lineTo(c.x * sc, c.y * sc); else if (c.t === 'C') ctx.bezierCurveTo(c.a * sc, c.b * sc, c.c * sc, c.d * sc, c.x * sc, c.y * sc); else ctx.closePath(); }
+  ctx.fill();
+}
+const toSvgD = cmds => cmds.map(c => c.t === 'Z' ? 'Z' : c.t === 'C' ? `C${c.a} ${c.b} ${c.c} ${c.d} ${c.x} ${c.y}` : `${c.t}${c.x} ${c.y}`).join(' ');
+
+/* ===== アプリ本体 ===== */
+const emptyDots = n => Array.from({ length: n }, () => new Int8Array(n).fill(-1));
+const cloneFrame = f => ({
+  strokes: JSON.parse(JSON.stringify(f.strokes)),
+  dots: f.dots.map(r => Int8Array.from(r)),
+  qr: null, ok: null,
+});
+
+class QrArtApp {
+  constructor() {
+    this.text = 'https://example.com';
+    this.mode = 'qart';       // 'qart' | 'free' | 'guide'
+    this.ver = 5;
+    this.ec = 'L';
+    this.mask = 4;
+    this.wipe = 8;
+
+    this.tool = 'draw';       // 'draw' | 'dot' | 'erase'
+    this.ink = '#000000';
+    this.brush = 'Cobalt';
+    this.width = 14;
+    this.smooth = 3;
+    this.punchSize = 0.26;
+    this.baseAlpha = 0.22;
+
+    this.flags = {
+      keepBase: true,
+      hideUnderPen: true,
+      autoPunch: false,
+      autoFill: false,
+      showDots: false,
+      showByteMap: false,
+      lockFinder: false,
+      lockFormat: false,
+      quiet: true,
+      glass: true,
+    };
+
+    // コマ管理（全方式で共通）
+    this.frames = [{ strokes: [], dots: emptyDots(37), qr: null, ok: null }];
+    this.frameIdx = 0;
+    this.fps = 6;
+    this.playing = false;
+    this.playTimer = null;
+    this.animOpen = false;
+
+    this.history = [];
+    this.future = [];
+    this.qrError = null;
+    this.modeCfg = {};
+    this._outlineCache = new WeakMap();
+    this._rebuildQueued = false;
+    this.hoverCell = null;
+    this.drag = null;
+
+    this.size = 560;
+    this.card = document.getElementById('qrCard');
+    this.rCvs = document.getElementById('renderCanvas');
+    this.oCvs = document.getElementById('overlayCanvas');
+    this.rCvs.width = this.rCvs.height = this.size;
+    this.oCvs.width = this.oCvs.height = this.size;
+    this.rCtx = this.rCvs.getContext('2d', { willReadFrequently: true });
+    this.oCtx = this.oCvs.getContext('2d');
+    this._ev = document.createElement('canvas'); this._ev.width = this._ev.height = this.size;
+    this._pr = document.createElement('canvas'); this._pr.width = this._pr.height = this.size;
+    this._sc = document.createElement('canvas'); this._sc.width = this._sc.height = this.size;
+
+    this.verify = null;
+    this.usage = null;
+
+    this.rebuildAll(true);
+    this.syncUI();
+    this.bindEvents();
+  }
+
+  cur() { return this.frames[this.frameIdx]; }
+  ensureDots(f, n) { if (!f.dots || f.dots.length !== n) f.dots = emptyDots(n); }
+  invalidateFrameQrs() { for (const f of this.frames) { f.qr = null; f.ok = null; } }
+
+  snapshot() {
+    return JSON.stringify({
+      frameIdx: this.frameIdx,
+      frames: this.frames.map(f => ({ strokes: f.strokes, dots: f.dots.map(r => Array.from(r)) })),
+    });
+  }
+  syncHistButtons() {
+    document.getElementById('btnUndo').disabled = this.history.length === 0;
+    document.getElementById('btnRedo').disabled = this.future.length === 0;
+  }
+  pushHist() {
+    this.history.push(this.snapshot());
+    if (this.history.length > 30) this.history.shift();
+    this.future = [];
+    this.syncHistButtons();
+  }
+  cancelHist() { this.history.pop(); this.syncHistButtons(); }
+  restoreSnap(json) {
+    const prev = JSON.parse(json);
+    this.frames = prev.frames.map(f => ({ strokes: f.strokes, dots: f.dots.map(r => Int8Array.from(r)), qr: null, ok: null }));
+    this.frameIdx = Math.min(prev.frameIdx, this.frames.length - 1);
+    this.syncHistButtons();
+    this.rebuildAll(false);
+  }
+  undo() {
+    if (!this.history.length) return;
+    this.stopPlay();
+    this.future.push(this.snapshot());
+    this.restoreSnap(this.history.pop());
+  }
+  redo() {
+    if (!this.future.length) return;
+    this.stopPlay();
+    this.history.push(this.snapshot());
+    this.restoreSnap(this.future.pop());
+  }
+  outlineFor(stroke) {
+    const o = stroke.opts || {};
+    const key = [o.model, o.baseWidth, o.smoothing, o.canvasPx, stroke.raw.length].join(':');
+    const hit = this._outlineCache.get(stroke);
+    if (hit && hit.key === key) return hit.cmds;
+    const cmds = vOutline(stroke.raw, o, true);
+    this._outlineCache.set(stroke, { key, cmds });
+    return cmds;
+  }
+  scheduleRebuild() {
+    if (this._rebuildQueued) return;
+    this._rebuildQueued = true;
+    requestAnimationFrame(() => { this._rebuildQueued = false; this.rebuildCurrent(false); });
+  }
+
+  // ベクターペン線 + 手動ドットを中心判定して QArt 目標配列＆ペン占有マップを作る
+  sampleUserArt(f, n, strokesOverride) {
+    const strokes = strokesOverride || f.strokes;
+    const sc = this._sc.getContext('2d', { willReadFrequently: true });
+    sc.clearRect(0, 0, this.size, this.size);
+    const k = this.size / V_EM;
+    for (const s of strokes) { sc.fillStyle = s.color; drawOutline(sc, this.outlineFor(s), k); }
+    const d = sc.getImageData(0, 0, this.size, this.size).data, mod = this.size / n;
+    const target = Array.from({ length: n }, () => new Int8Array(n).fill(-1));
+    const penPainted = Array.from({ length: n }, () => new Uint8Array(n));
+    let hasAny = false;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      if (f.dots && f.dots[r] && f.dots[r][c] !== -1) { target[r][c] = f.dots[r][c]; hasAny = true; }
+      const ix = Math.max(0, Math.min(this.size - 1, Math.round((c + 0.5) * mod)));
+      const iy = Math.max(0, Math.min(this.size - 1, Math.round((r + 0.5) * mod)));
+      const i = (iy * this.size + ix) * 4;
+      if (d[i + 3] >= 128) {
+        const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+        target[r][c] = lum < 128 ? 1 : 0;
+        penPainted[r][c] = 1;
+        hasAny = true;
+      }
+    }
+    return { target: hasAny ? target : null, penPainted };
+  }
+
+  computeFrameQR(f) {
+    try {
+      const t = this.text;
+      const base = generateQR({ text: t, ver: this.ver, ec: this.ec, mask: this.mask, qart: 'none', wipe: 0 });
+      this.ensureDots(f, base.n);
+      let qMode = 'none', target = null;
+      if (this.mode === 'qart') {
+        target = this.sampleUserArt(f, base.n).target;
+        qMode = target ? 'target' : 'white';
+      }
+      f.qr = generateQR({
+        text: t, ver: this.ver, ec: this.ec, mask: this.mask,
+        qart: qMode, wipe: this.mode === 'qart' ? this.wipe : 0, target,
+      });
+      this.qrError = null;
+      return f.qr;
+    } catch (e) {
+      f.qr = null; f.ok = false; this.qrError = e.message;
+      return null;
+    }
+  }
+
+  rebuildCurrent(updateWipe) {
+    const f = this.cur();
+    let base = null;
+    try { base = generateQR({ text: this.text, ver: this.ver, ec: this.ec, mask: this.mask, qart: 'none', wipe: 0 }); } catch (e) { this.qrError = e.message; }
+    if (base && updateWipe) {
+      const ws = document.getElementById('wipeSlider');
+      ws.max = String(base.maxErr);
+      if (this.wipe > base.maxErr) this.wipe = base.maxErr;
+      ws.value = String(this.wipe);
+    }
+    this.computeFrameQR(f);
+    document.getElementById('wipeVal').textContent = f.qr ? `${this.wipe} / ${f.qr.maxErr}` : `${this.wipe} / -`;
+    this.syncRanges();
+    this.render();
+    if (this.animOpen) this.renderFrameStrip();
+    if (this.qrError) notify(this.qrError);
+  }
+
+  rebuildAll(updateWipe) {
+    this.invalidateFrameQrs();
+    this.rebuildCurrent(updateWipe);
+  }
+
+  onTextInput(v) { this.text = v; clearTimeout(this._it); this._it = setTimeout(() => this.rebuildAll(true), 80); }
+  onConfigChange() {
+    this.ver = parseInt(document.getElementById('qrVersion').value, 10) || 0;
+    this.ec = document.getElementById('qrEc').value;
+    this.mask = parseInt(document.getElementById('qrMask').value, 10) || 0;
+    this.rebuildAll(true);
+  }
+
+  setMode(m) {
+    if (this.mode === m) return;
+    this.stopPlay();
+    // 今の方式の設定を覚えておき、戻ったときに復元する（勝手に上書きしない）
+    this.modeCfg[this.mode] = { ver: this.ver, ec: this.ec, mask: this.mask, wipe: this.wipe, flags: { ...this.flags } };
+    this.mode = m;
+    const saved = this.modeCfg[m];
+    if (saved) {
+      this.ver = saved.ver; this.ec = saved.ec; this.mask = saved.mask; this.wipe = saved.wipe;
+      Object.assign(this.flags, saved.flags);
+    } else if (m === 'qart') {
+      this.ver = 5; this.ec = 'L'; this.mask = 4; this.wipe = 8;
+      this.flags.keepBase = true; this.flags.hideUnderPen = true;
+      this.flags.autoPunch = false; this.flags.autoFill = false; this.flags.showDots = false;
+      this.flags.showByteMap = false; this.flags.lockFinder = false; this.flags.lockFormat = false;
+    } else if (m === 'free') {
+      this.ver = 3; this.ec = 'H'; this.mask = 2; this.wipe = 0;
+      this.flags.keepBase = true; this.flags.hideUnderPen = true;
+      this.flags.autoPunch = false; this.flags.autoFill = false; this.flags.showDots = false;
+      this.flags.showByteMap = true; this.flags.lockFinder = true; this.flags.lockFormat = true;
+    } else {
+      // 落書き保護モード: テンプレは置かず、白紙からすぐ描ける状態にする
+      this.ver = 2; this.ec = 'L'; this.mask = 2; this.wipe = 0;
+      this.flags.keepBase = false; this.flags.hideUnderPen = true;
+      this.flags.autoPunch = true; this.flags.autoFill = true; this.flags.showDots = true;
+      this.flags.showByteMap = false; this.flags.lockFinder = true; this.flags.lockFormat = true;
+    }
+    document.documentElement.dataset.glass = this.flags.glass ? 'on' : 'off';
+    this.syncUI();
+    this.rebuildAll(true);
+  }
+
+  setWipe(v) { this.wipe = parseInt(v, 10) || 0; this.rebuildAll(false); }
+  setTool(t) { this.tool = t; this.syncUI(); this.renderOverlay(); }
+  toggleInk() { this.ink = this.ink === '#000000' ? '#FFFFFF' : '#000000'; this.syncUI(); }
+  setBrush(m) { this.brush = m; this.syncUI(); }
+  setWidth(v) { this.width = parseFloat(v); document.getElementById('widthVal').textContent = `${v} px`; this.syncRanges(); }
+  setSmooth(v) { this.smooth = parseInt(v, 10); document.getElementById('smoothVal').textContent = String(v); this.syncRanges(); }
+  setPunch(v) { this.punchSize = parseFloat(v); document.getElementById('punchVal').textContent = Math.round(this.punchSize * 100) + '%'; this.syncRanges(); this.render(); if (this.animOpen) this.renderFrameStrip(); }
+  setBaseAlpha(v) { this.baseAlpha = parseFloat(v); document.getElementById('baseAlphaVal').textContent = Math.round(this.baseAlpha * 100) + '%'; this.syncRanges(); this.render(); }
+
+  setFps(v) {
+    this.fps = Math.max(1, Math.min(24, parseInt(v, 10) || 6));
+    document.getElementById('fpsInput').value = String(this.fps);
+    document.getElementById('exportFps').value = String(this.fps);
+    if (this.playing) this.restartPlayTimer();
+  }
+
+  toggleFlag(key) {
+    this.flags[key] = !this.flags[key];
+    document.documentElement.dataset.glass = this.flags.glass ? 'on' : 'off';
+    this.syncUI();
+    this.render();
+    if (this.animOpen) this.renderFrameStrip();
+  }
+
+  /* アニメーションパネル・コマ操作 */
+  toggleAnimPanel() {
+    this.animOpen = !this.animOpen;
+    if (!this.animOpen) this.stopPlay();
+    document.getElementById('animPanel').hidden = !this.animOpen;
+    document.getElementById('btnAnimToggle').setAttribute('aria-pressed', String(this.animOpen));
+    if (this.animOpen) this.renderFrameStrip();
+  }
+  selectFrame(idx) {
+    this.stopPlay();
+    this.frameIdx = Math.max(0, Math.min(this.frames.length - 1, idx));
+    const f = this.cur();
+    if (!f.qr) this.computeFrameQR(f);
+    this.render();
+    this.renderFrameStrip();
+  }
+  addFrame() {
+    this.stopPlay();
+    this.pushHist();
+    const n = this.cur().qr ? this.cur().qr.n : 37;
+    this.frames.splice(this.frameIdx + 1, 0, { strokes: [], dots: emptyDots(n), qr: null, ok: null });
+    this.frameIdx++;
+    this.computeFrameQR(this.cur());
+    this.render();
+    this.renderFrameStrip();
+  }
+  duplicateFrame() {
+    this.stopPlay();
+    this.pushHist();
+    const nf = cloneFrame(this.cur());
+    this.frames.splice(this.frameIdx + 1, 0, nf);
+    this.frameIdx++;
+    this.computeFrameQR(nf);
+    this.render();
+    this.renderFrameStrip();
+  }
+  deleteFrame() {
+    if (this.frames.length <= 1) { notify('最後の1コマは削除できません'); return; }
+    this.stopPlay();
+    this.pushHist();
+    this.frames.splice(this.frameIdx, 1);
+    this.frameIdx = Math.min(this.frameIdx, this.frames.length - 1);
+    if (!this.cur().qr) this.computeFrameQR(this.cur());
+    this.render();
+    this.renderFrameStrip();
+  }
+  generateWobbleFrames() {
+    const base = this.cur();
+    if (!base.strokes.length) { notify('先にペンで線を描いてから押してください'); return; }
+    this.stopPlay();
+    this.pushHist();
+    const n = base.qr ? base.qr.n : 25;
+    const amp = (V_EM / n) * 0.14;
+    const list = [cloneFrame(base)];
+    for (let fi = 1; fi < 4; fi++) {
+      const f = cloneFrame(base);
+      f.strokes = f.strokes.map((s, si) => ({
+        ...s,
+        raw: s.raw.map((p, pi) => {
+          const edge = (pi === 0 || pi === s.raw.length - 1) ? 0.25 : 1;
+          const ph = fi * 1.57 + si * 0.73 + pi * 1.19;
+          return { ...p, x: p.x + Math.sin(ph) * amp * edge, y: p.y + Math.cos(ph * 1.3) * amp * edge };
+        }),
+      }));
+      list.push(f);
+    }
+    this.frames = list;
+    this.frameIdx = 0;
+    this.frames.forEach(fr => this.computeFrameQR(fr));
+    this.render();
+    this.renderFrameStrip();
+    notify('ゆらぎ4コマを作りました（赤枠のコマがあれば個別に直せます）');
+  }
+  restartPlayTimer() {
+    if (this.playTimer) { clearInterval(this.playTimer); this.playTimer = null; }
+    if (!this.playing) return;
+    this.playTimer = setInterval(() => {
+      this.frameIdx = (this.frameIdx + 1) % this.frames.length;
+      const f = this.cur();
+      if (!f.qr) this.computeFrameQR(f);
+      this.render();
+      this.highlightStripSelection();
+    }, Math.round(1000 / this.fps));
+  }
+  togglePlay() {
+    if (this.playing) { this.stopPlay(); return; }
+    if (this.frames.length < 2) { notify('コマが2枚以上あると再生できます（「＋」か「ゆらぎ4コマ生成」）'); return; }
+    this.playing = true;
+    document.getElementById('playIcon').innerHTML = '<rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/>';
+    document.getElementById('playLabel').textContent = '停止';
+    this.restartPlayTimer();
+  }
+  stopPlay() {
+    if (!this.playing) return;
+    this.playing = false;
+    if (this.playTimer) { clearInterval(this.playTimer); this.playTimer = null; }
+    document.getElementById('playIcon').innerHTML = '<path d="M7 4v16l13-8z"/>';
+    document.getElementById('playLabel').textContent = '再生';
+  }
+  highlightStripSelection() {
+    document.querySelectorAll('#frameStrip .frame-card').forEach((el, i) => {
+      el.classList.toggle('is-selected', i === this.frameIdx);
+    });
+  }
+  renderFrameStrip() {
+    const strip = document.getElementById('frameStrip');
+    strip.innerHTML = '';
+    const eCtx = this._ev.getContext('2d', { willReadFrequently: true });
+    this.frames.forEach((f, idx) => {
+      if (!f.qr) this.computeFrameQR(f);
+      this.renderFrameTo(eCtx, this.size, f, { forExport: true, quiet: false });
+      const res = f.qr ? decodeQR(this.sample(this._ev, f.qr.n, 'center')) : { ok: false, error: this.qrError || '生成NG' };
+      f.ok = !!(res.ok && res.text === this.text);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'frame-card' + (idx === this.frameIdx ? ' is-selected' : '') + (f.ok ? ' is-ok' : ' is-ng');
+      btn.title = `コマ ${idx + 1}: ${f.ok ? '読取OK' : (res.error || '要調整')}`;
+      const c = document.createElement('canvas'); c.width = c.height = 54;
+      c.getContext('2d').drawImage(this._ev, 0, 0, 54, 54);
+      btn.appendChild(c);
+      const badge = document.createElement('span');
+      badge.className = 'frame-badge';
+      badge.textContent = f.ok ? String(idx + 1) : `${idx + 1}!`;
+      btn.appendChild(badge);
+      btn.onclick = () => this.selectFrame(idx);
+      strip.appendChild(btn);
+    });
+  }
+
+  seedCat() {
+    // 見本ねこ: ユーザーが送った画像の猫（四角い頭に三角耳、白い四角い目、
+    // 小さな鼻、くびれた首、大きな円形の体）を19×32ドットに抽出したもの。
+    // 読み取りやすさより猫らしさ優先（ユーザー明言）で、QArt（V5・訂正L）の
+    // ベタ塗りのまま出す。タイミング列が一部潰れるため実カメラでは検出できない
+    // ことがあるが、それは承知のうえ。スコアが低く出るのは正直な表示。
+    this.stopPlay();
+    this.pushHist();
+    if (this.mode !== 'qart') { this.modeCfg[this.mode] = { ver: this.ver, ec: this.ec, mask: this.mask, wipe: this.wipe, flags: { ...this.flags } }; this.mode = 'qart'; }
+    this.ver = 5; this.ec = 'L'; this.mask = 0; this.wipe = 0;
+    this.flags.keepBase = true; this.flags.hideUnderPen = true;
+    this.flags.autoPunch = false; this.flags.autoFill = false;
+    this.flags.lockFinder = true; this.flags.lockFormat = true;
+    const CAT = [
+      '...##.......###....',
+      '...####....####....',
+      '...############....',
+      '...############....',
+      '....###########....',
+      '....##..###..##....',
+      '....##..###..##....',
+      '....###########....',
+      '....#####.#####....',
+      '.....#########.....',
+      '...................',
+      '....##########.....',
+      '..############.....',
+      '...#############...',
+      '..###############..',
+      '.#################.',
+      '.#################.',
+      '##################.',
+      '###################',
+      '##################.',
+      '##################.',
+      '##################.',
+      '##################.',
+      '###################',
+      '##################.',
+      '#################..',
+      '#################..',
+      '#################..',
+      '..##############...',
+      '...############....',
+      '....##########.....',
+      '......#######......',
+    ];
+    const ox = 8, oy = 2, n = 37;
+    const f = this.cur();
+    f.strokes = [];
+    f.dots = emptyDots(n);
+    const put = (r, c, v) => {
+      if (r < 0 || c < 0 || r >= n || c >= n) return;
+      f.dots[r][c] = v;
+    };
+    // 猫の周囲2マスを白抜きして輪郭を浮かせる（目・鼻の白も含む）
+    CAT.forEach((row, y) => {
+      [...row].forEach((ch, x) => {
+        if (ch !== '#') return;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const r = CAT[y + dy];
+          if (!r || r[x + dx] !== '#') put(oy + y + dy, ox + x + dx, 0);
+        }
+      });
+    });
+    CAT.forEach((row, y) => {
+      [...row].forEach((ch, x) => { if (ch === '#') put(oy + y, ox + x, 1); });
+    });
+    this.syncUI();
+    this.rebuildAll(true);
+    notify('見本ねこを描きました');
+  }
+
+  clearFrame() {
+    const f = this.cur();
+    if (!f.strokes.length && !(f.dots || []).some(r => Array.isArray(r) || ArrayBuffer.isView(r) ? [...r].some(v => v !== -1) : false)) { notify('このコマは空です'); return; }
+    this.stopPlay();
+    this.pushHist();
+    f.strokes = [];
+    if (f.qr) f.dots = emptyDots(f.qr.n);
+    this.rebuildCurrent(false);
+    notify('このコマを消去しました');
+  }
+
+  /* 描画 */
+  renderFrameTo(ctx, sizePx, frame, opts = {}) {
+    const qr = frame.qr;
+    const quiet = opts.quiet ? 4 : 0, n = qr ? qr.n : 25, tot = n + quiet * 2;
+    const mod = sizePx / tot, ox = quiet * mod, oy = quiet * mod, inner = mod * n, k = inner / V_EM;
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, sizePx, sizePx);
+    if (!qr) return { ko: [], dt: [], penPainted: null };
+
+    const { penPainted } = this.sampleUserArt(frame, n, frame.strokes);
+    const keepBase = this.flags.keepBase;
+    const ba = opts.forExport ? (keepBase ? 1 : 0) : (keepBase ? 1 : this.baseAlpha);
+
+    if (ba > 0) {
+      ctx.save(); ctx.globalAlpha = ba; ctx.fillStyle = '#000000';
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (this.flags.hideUnderPen && penPainted[r][c]) continue;
+        if (qr.mat[r][c]) ctx.fillRect(ox + c * mod, oy + r * mod, mod + 0.6, mod + 0.6);
+      }
+      ctx.restore();
+    }
+
+    // 前コマ重ね（オニオンスキン・編集中のみ）
+    if (!opts.forExport && this.animOpen && document.getElementById('onionCheck').checked && this.frameIdx > 0) {
+      const prev = this.frames[this.frameIdx - 1];
+      ctx.save(); ctx.globalAlpha = 0.22; ctx.translate(ox, oy);
+      for (const s of prev.strokes) {
+        ctx.fillStyle = s.color === '#FFFFFF' ? '#FFFFFF' : '#2563eb';
+        drawOutline(ctx, this.outlineFor(s), k);
+      }
+      ctx.restore();
+    }
+
+    // 手動四角ドット
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const dv = frame.dots && frame.dots[r] ? frame.dots[r][c] : -1;
+      if (dv === -1) continue;
+      ctx.fillStyle = dv === 1 ? '#000000' : '#FFFFFF';
+      ctx.fillRect(ox + c * mod, oy + r * mod, mod + 0.6, mod + 0.6);
+    }
+
+    // ベクターペンストローク
+    ctx.save(); ctx.translate(ox, oy);
+    for (const s of frame.strokes) { ctx.fillStyle = s.color; drawOutline(ctx, this.outlineFor(s), k); }
+    ctx.restore();
+
+    // 自動白抜き / 不足黒点補完
+    const ko = [], dt = [];
+    const doP = this.flags.autoPunch, doF = this.flags.autoFill;
+    if (doP || doF) {
+      if (this._pr.width !== sizePx) this._pr.width = this._pr.height = sizePx;
+      const pc = this._pr.getContext('2d', { willReadFrequently: true });
+      pc.fillStyle = '#FFFFFF'; pc.fillRect(0, 0, sizePx, sizePx);
+      if (keepBase) {
+        pc.fillStyle = '#000000';
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+          if (this.flags.hideUnderPen && penPainted[r][c]) continue;
+          if (qr.mat[r][c]) pc.fillRect(ox + c * mod, oy + r * mod, mod + 0.6, mod + 0.6);
+        }
+      }
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const dv = frame.dots && frame.dots[r] ? frame.dots[r][c] : -1; if (dv === -1) continue;
+        pc.fillStyle = dv === 1 ? '#000' : '#FFF'; pc.fillRect(ox + c * mod, oy + r * mod, mod + 0.6, mod + 0.6);
+      }
+      pc.save(); pc.translate(ox, oy);
+      for (const s of frame.strokes) { pc.fillStyle = s.color; drawOutline(pc, this.outlineFor(s), k); }
+      pc.restore();
+      const pd = pc.getImageData(0, 0, sizePx, sizePx).data;
+      const lum = (x, y) => { const ix = Math.max(0, Math.min(sizePx - 1, Math.round(x))), iy = Math.max(0, Math.min(sizePx - 1, Math.round(y))), i = (iy * sizePx + ix) * 4; return pd[i] * 0.299 + pd[i + 1] * 0.587 + pd[i + 2] * 0.114; };
+      const prot = (r, c) => (this.flags.lockFinder && qr.lay.role[r][c] === 'finder') || (this.flags.lockFormat && (qr.lay.role[r][c] === 'format1' || qr.lay.role[r][c] === 'format2'));
+      const pr = mod * this.punchSize, fr = mod * 0.22;
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (prot(r, c)) continue;
+        const cx = ox + (c + 0.5) * mod, cy = oy + (r + 0.5) * mod, dk = lum(cx, cy) < 128;
+        if (doP && !qr.mat[r][c] && dk) { ko.push({ r, c, rad: this.punchSize }); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(cx, cy, pr, 0, Math.PI * 2); ctx.fill(); }
+        else if (doF && qr.mat[r][c] && !dk) { dt.push({ r, c, rad: 0.22 }); ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(cx, cy, fr, 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+    const drawR = nm => { for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.lay.role[r][c] === nm) { ctx.fillStyle = qr.mat[r][c] ? '#000' : '#FFF'; ctx.fillRect(ox + c * mod, oy + r * mod, mod + 0.6, mod + 0.6); } };
+    if (this.flags.lockFinder) drawR('finder');
+    if (this.flags.lockFormat) { drawR('format1'); drawR('format2'); }
+    return { ko, dt, penPainted };
+  }
+
+  sample(cvs, n, mode) {
+    const w = cvs.width, h = cvs.height, d = cvs.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    const lum = (x, y) => { const ix = Math.max(0, Math.min(w - 1, Math.round(x))), iy = Math.max(0, Math.min(h - 1, Math.round(y))), i = (iy * w + ix) * 4; return d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; };
+    const mat = Array.from({ length: n }, () => new Uint8Array(n)), mod = w / n;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const cx = (c + 0.5) * mod, cy = (r + 0.5) * mod; let v = 0;
+      if (mode === 'center') v = lum(cx, cy);
+      else { const o = mod * 0.17; for (const dy of [-o, 0, o]) for (const dx of [-o, 0, o]) v += lum(cx + dx, cy + dy); v /= 9; }
+      mat[r][c] = v < 128 ? 1 : 0;
+    }
+    return mat;
+  }
+
+  render() {
+    const f = this.cur();
+    if (!f.qr && !this.qrError) this.computeFrameQR(f);
+    const dragging = this.drag && this.drag.type === 'draw';
+    if (!dragging) {
+      if (f.qr) {
+        this.renderFrameTo(this._ev.getContext('2d', { willReadFrequently: true }), this.size, f, { forExport: true, quiet: false });
+        this.updateVerify(f, this._ev);
+      } else {
+        const hp = document.getElementById('headerStatus');
+        hp.textContent = '生成NG'; hp.className = 'status-chip is-ng';
+        document.getElementById('meterLabel').textContent = this.qrError || '生成できません';
+        document.getElementById('modeCaption').textContent = '文字を短くするか、詳細設定でサイズを大きくしてください';
+        const mf = document.getElementById('errMeter'); mf.style.width = '100%'; mf.classList.add('is-warn');
+        document.getElementById('scoreVal').textContent = '-';
+        document.getElementById('scoreSub').textContent = '';
+        document.getElementById('scoreMeter').style.width = '0%';
+        this.score = null;
+        for (const id of ['vCenter', 'vArea', 'vText', 'vErr', 'vWhite', 'vScore', 'vShift', 'vBlur', 'vNoise']) { const el = document.getElementById(id); el.textContent = '-'; el.className = ''; }
+      }
+    }
+    this.renderFrameTo(this.rCtx, this.size, f, { forExport: false, quiet: false });
+    if (!f.qr) {
+      this.rCtx.fillStyle = '#b42318'; this.rCtx.font = '700 22px sans-serif';
+      this.rCtx.textAlign = 'center'; this.rCtx.textBaseline = 'middle';
+      this.rCtx.fillText(this.qrError || '生成できません', this.size / 2, this.size / 2);
+    }
+    if (dragging) {
+      const cmds = vOutline(this.drag.pts, { model: this.brush, baseWidth: this.width, smoothing: this.smooth, canvasPx: this.size }, false);
+      this.rCtx.fillStyle = this.ink;
+      drawOutline(this.rCtx, cmds, this.size / V_EM);
+      if (this.ink === '#FFFFFF') {
+        // 白ペンは白地で見えないので輪郭だけ薄く出す
+        this.rCtx.strokeStyle = 'rgba(100,116,139,0.65)'; this.rCtx.lineWidth = 1.2;
+        this.rCtx.beginPath();
+        const sc = this.size / V_EM;
+        for (const c of cmds) { if (c.t === 'M') this.rCtx.moveTo(c.x * sc, c.y * sc); else if (c.t === 'L') this.rCtx.lineTo(c.x * sc, c.y * sc); else if (c.t === 'C') this.rCtx.bezierCurveTo(c.a * sc, c.b * sc, c.c * sc, c.d * sc, c.x * sc, c.y * sc); else this.rCtx.closePath(); }
+        this.rCtx.stroke();
+      }
+    }
+    this.renderOverlay();
+  }
+
+  renderOverlay() {
+    const ctx = this.oCtx, S = this.size; ctx.clearRect(0, 0, S, S);
+    const qr = this.cur().qr; if (!qr) return;
+    const n = qr.n, mod = S / n;
+
+    if (this.flags.showByteMap && this.usage) {
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const inf = qr.cellByte[r][c]; if (!inf) continue;
+        if (this.usage.dirty.has(inf.ci)) {
+          ctx.fillStyle = 'rgba(244,114,182,0.22)'; ctx.fillRect(c * mod, r * mod, mod, mod);
+          ctx.strokeStyle = 'rgba(225,29,72,0.48)'; ctx.lineWidth = 1; ctx.strokeRect(c * mod + 0.5, r * mod + 0.5, mod - 1, mod - 1);
+        } else if (inf.ci % 2 === 0) {
+          ctx.fillStyle = 'rgba(48,138,242,0.05)'; ctx.fillRect(c * mod, r * mod, mod, mod);
+        }
+      }
+    }
+    if (this.flags.showDots && this.verify) {
+      const sam = this.verify.cMat, rad = Math.max(2.1, mod * 0.10);
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const cx = (c + 0.5) * mod, cy = (r + 0.5) * mod, w = qr.mat[r][c], ok = w === sam[r][c];
+        ctx.beginPath(); ctx.arc(cx, cy, ok ? rad * 0.65 : rad * 1.4, 0, Math.PI * 2);
+        if (ok) { ctx.fillStyle = w ? 'rgba(16,185,129,0.50)' : 'rgba(244,63,94,0.40)'; ctx.fill(); }
+        else { ctx.fillStyle = w ? 'rgba(16,185,129,0.28)' : 'rgba(244,63,94,0.34)'; ctx.strokeStyle = w ? '#059669' : '#e11d48'; ctx.lineWidth = 2; ctx.fill(); ctx.stroke(); }
+      }
+    }
+    if (this.tool === 'dot') {
+      ctx.strokeStyle = 'rgba(30,58,100,0.14)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 0; i <= n; i++) { const p = Math.round(i * mod) + 0.5; ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.moveTo(0, p); ctx.lineTo(S, p); }
+      ctx.stroke();
+      if (this.hoverCell) {
+        const { r, c } = this.hoverCell;
+        const locked = qr.lay.isF[r][c];
+        ctx.strokeStyle = locked ? '#e11d48' : '#0f766e'; ctx.lineWidth = Math.max(1.8, mod * 0.14);
+        ctx.strokeRect(c * mod + 1, r * mod + 1, mod - 2, mod - 2);
+        if (locked) { ctx.beginPath(); ctx.moveTo(c * mod + 2, r * mod + 2); ctx.lineTo((c + 1) * mod - 2, (r + 1) * mod - 2); ctx.moveTo((c + 1) * mod - 2, r * mod + 2); ctx.lineTo(c * mod + 2, (r + 1) * mod - 2); ctx.stroke(); }
+      }
+    }
+  }
+
+  /* 認識しやすさスコア: 書き出し画像に対して中心ずれ・ぼかし・明暗偏り・ノイズの
+     サンプリング劣化を実際に適用して復号し、通過率と訂正余裕・機能パターン健全性から測る。
+     実カメラ撮影エミュレーション（zxing/OpenCV、回転・透視・ぼけ・縮小・JPEG等）で
+     限界と相関することを確認済み。 */
+  computeScore(ev, qr, cR) {
+    const n = qr.n, w = ev.width, d = ev.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, w).data;
+    const mod = w / n;
+    const lum = (x, y) => {
+      const ix = x < 0 ? 0 : x >= w ? w - 1 : (x + 0.5) | 0, iy = y < 0 ? 0 : y >= w ? w - 1 : (y + 0.5) | 0, i = (iy * w + ix) * 4;
+      return d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+    };
+    // 劣化サンプリング: dx,dy=中心ずれ(マス単位), blur=3x3平均の間隔(マス単位), thr=二値化閾値, noise=輝度ノイズ振幅
+    const sampleDeg = (dx, dy, blur, thr, noise, seed) => {
+      const mat = Array.from({ length: n }, () => new Uint8Array(n));
+      let s = seed || 1;
+      const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const cx = (c + 0.5 + dx) * mod, cy = (r + 0.5 + dy) * mod;
+        let v;
+        if (blur > 0) {
+          const o = blur * mod; v = 0;
+          for (const oy of [-o, 0, o]) for (const ox of [-o, 0, o]) v += lum(cx + ox, cy + oy);
+          v /= 9;
+        } else v = lum(cx, cy);
+        if (noise) v += (rnd() * 2 - 1) * noise;
+        mat[r][c] = v < thr ? 1 : 0;
+      }
+      return mat;
+    };
+    const _cache = new Map();
+    const pass = mat => {
+      // 同じサンプリング結果は復号し直さない（素のQRやドット絵では大半が一致する）
+      let h = 0; for (const row of mat) for (let c = 0; c < n; c++) h = (h * 31 + row[c]) >>> 0;
+      if (_cache.has(h)) return _cache.get(h);
+      const r = decodeQR(mat), ok = r.ok && r.text === this.text;
+      _cache.set(h, ok); return ok;
+    };
+    const rate = tests => tests.filter(t => pass(sampleDeg(...t))).length / tests.length;
+
+    const shiftTests = [];
+    for (const [dx, dy] of [[.25,0],[-.25,0],[0,.25],[0,-.25],[.18,.18],[-.18,.18],[.18,-.18],[-.18,-.18]]) shiftTests.push([dx, dy, 0, 128, 0]);
+    const shiftHard = [[.4,0,0,128,0],[-.4,0,0,128,0],[0,.4,0,128,0],[0,-.4,0,128,0]];
+    const blurTests = [[0,0,.30,128,0],[0,0,.45,128,0],[.12,.12,.35,128,0],[-.12,-.12,.35,128,0]];
+    const noiseTests = [[0,0,0,72,0],[0,0,0,184,0],[0,0,.2,128,45,7],[0,0,.2,128,45,12345]];
+    const shift = rate(shiftTests), shiftH = rate(shiftHard), blur = rate(blurTests), noise = rate(noiseTests);
+
+    // 機能パターン（切り出し枠・タイミング・フォーマット等）の健全性
+    // ここが崩れると実カメラはQR自体を検出できないので重く見る
+    let fOk = 0, fAll = 0;
+    const finders = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]; // [ok, all] x3隅
+    let timOk = 0, timAll = 0, trans = 0, transAll = 0;
+    const margins = [], centerMat = [];
+    for (let r = 0; r < n; r++) {
+      centerMat.push(new Uint8Array(n));
+      for (let c = 0; c < n; c++) {
+        const v = lum((c + 0.5) * mod, (r + 0.5) * mod);
+        centerMat[r][c] = v < 128 ? 1 : 0;
+        const m = qr.mat[r][c] ? (128 - v) / 128 : (v - 128) / 128;
+        margins.push(m);
+        if (qr.lay.isF[r][c]) { fAll++; if (m > 0.25) fOk++; }
+        if (qr.lay.role[r][c] === 'finder') {
+          const fi = r < 8 ? (c < 8 ? 0 : 1) : 2;
+          finders[fi][1]++; if (m > 0.25) finders[fi][0]++;
+        }
+        if ((r === 6 && c >= 8 && c < n - 8) || (c === 6 && r >= 8 && r < n - 8)) { timAll++; if (m > 0.25) timOk++; }
+        if (c > 0) { transAll++; if (centerMat[r][c] !== centerMat[r][c - 1]) trans++; }
+        if (r > 0) { transAll++; if (centerMat[r][c] !== centerMat[r - 1][c]) trans++; }
+      }
+    }
+    // 切り出し枠は3隅のうち最も壊れたものが検出可否を決める
+    const finder = Math.min(...finders.map(([ok, all]) => all ? ok / all : 1));
+    const timing = timAll ? timOk / timAll : 1;
+    // 白黒の切り替わり密度。大きなベタ塗りが多いと、デコーダによっては格子推定に失敗する
+    // （撮影エミュで、見本ねこはzxingでは読めるがOpenCVでは読めなかった）
+    const transDensity = transAll ? trans / transAll : 0.5;
+    const func = fAll ? fOk / fAll : 1;
+    margins.sort((a, b) => a - b);
+    const p10 = margins[Math.floor(margins.length * 0.10)];
+    const margin = Math.max(0, Math.min(1, (p10 + 0.1) / 0.9));
+
+    const maxE = cR.maxErrors || qr.maxErr;
+    const ecHead = cR.ok ? Math.max(0, 1 - cR.errors / Math.max(1, maxE)) : 0;
+    // バージョンが大きいほど1マスが小さく、同じ撮影条件では不利
+    const sizeFactor = Math.max(0.55, Math.min(1, 29 / n));
+
+    let score = 100 * (0.22 * ecHead + 0.20 * shift + 0.10 * shiftH + 0.18 * blur + 0.10 * noise + 0.15 * func + 0.05 * margin);
+    score *= (0.75 + 0.25 * sizeFactor);
+    // 検出段階のリスクは乗算で効かせる（撮影エミュで校正）。
+    // タイミング列が7/42マス潰れベタ塗りの多かった旧見本ねこは、69点・普通でも
+    // GoogleレンズとOpenCVで検出できなかったため、減点を強めた。
+    // 同条件はこの校正では50点前後・弱いになる。
+    score *= Math.pow(finder, 3);
+    score *= 0.35 + 0.65 * timing * timing * timing;
+    score *= Math.pow(Math.max(0.40, Math.min(1, transDensity / 0.45)), 0.7);
+    if (!cR.ok || cR.text !== this.text) score = Math.min(score, 20);
+    score = Math.round(Math.max(0, Math.min(100, score)));
+    const label = score >= 80 ? '強い' : score >= 60 ? '普通' : score >= 40 ? '弱い' : 'かなり弱い';
+    return { score, label, shift, shiftH, blur, noise, func, finder, timing, transDensity, margin, ecHead, sizeFactor };
+  }
+
+  updateVerify(f, ev) {
+    const qr = f.qr; if (!qr) return;
+    const cMat = this.sample(ev, qr.n, 'center'), aMat = this.sample(ev, qr.n, 'area');
+    const cR = decodeQR(cMat), aR = decodeQR(aMat);
+    this.verify = { cMat, aMat, cR, aR };
+    this.usage = byteUsage(qr, cMat);
+
+    const cOk = cR.ok && cR.text === this.text, aOk = aR.ok && aR.text === this.text;
+    f.ok = cOk;
+    const hp = document.getElementById('headerStatus');
+    hp.textContent = (cOk && aOk) ? '読取OK' : cOk ? '中心OK' : (cR.error || '要調整');
+    hp.className = 'status-chip ' + (cOk ? 'is-ok' : 'is-ng');
+
+    const maxE = cR.maxErrors || qr.maxErr, used = cR.ok ? cR.errors : maxE;
+    const pct = cOk ? Math.min(100, (used / Math.max(1, maxE)) * 100) : 100;
+    const mf = document.getElementById('errMeter');
+    mf.style.width = pct + '%'; mf.classList.toggle('is-warn', !cOk || pct > 75);
+
+    const ml = document.getElementById('meterLabel'), mc = document.getElementById('modeCaption');
+    if (this.mode === 'qart') {
+      ml.textContent = `白 ${qr.whitePct}% ・ 訂正 ${cR.ok ? cR.errors : '超過'}/${maxE}`;
+      mc.textContent = this.flags.keepBase ? 'ペンで塗った下の四角ドットは自動で隠れます' : '背景ドットをオフにし、描いた絵だけ出力します';
+    } else if (this.mode === 'free') {
+      const rem = this.usage.max - this.usage.used;
+      ml.textContent = `訂正 ${this.usage.used} / ${this.usage.max}`;
+      mc.textContent = rem >= 0 ? `あと ${rem} バイト分、自由に描けます` : `${-rem} バイト超過しています`;
+    } else {
+      ml.textContent = `訂正 ${cR.ok ? cR.errors : '超過'} / ${maxE}`;
+      mc.textContent = this.flags.keepBase ? '背景ドットも出力します' : '背景ドットは出力せず、ペン線だけでQRになります';
+    }
+
+    const set = (id, tx, cls) => { const el = document.getElementById(id); el.textContent = tx; el.className = cls || ''; };
+    set('vCenter', cOk ? 'OK' : (cR.error || '不一致'), cOk ? 'is-ok' : 'is-ng');
+    set('vArea', aOk ? 'OK' : (aR.error || '不一致'), aOk ? 'is-ok' : 'is-ng');
+    set('vText', cR.ok ? cR.text : '-');
+    set('vErr', `${cR.ok ? cR.errors : '超過'} / ${maxE}`, cOk ? '' : 'is-ng');
+    set('vWhite', `${qr.whitePct}%`);
+    const sc = this.computeScore(ev, qr, cR);
+    this.score = sc;
+    document.getElementById('scoreVal').textContent = `${sc.score}点・${sc.label}`;
+    const weak = sc.finder < 0.9 ? '切り出し枠が欠けています'
+      : sc.timing < 0.9 ? 'タイミング列が絵で潰れています'
+      : sc.transDensity < 0.32 ? 'ベタ塗りが多く検出が不安定な場合があります' : '';
+    document.getElementById('scoreSub').textContent =
+      `ずれ ${Math.round(sc.shift * 100)}% / ぼかし ${Math.round(sc.blur * 100)}% / 訂正余裕 ${Math.round(sc.ecHead * 100)}%` + (weak ? ` ・ ${weak}` : '');
+    const sm = document.getElementById('scoreMeter');
+    sm.style.width = sc.score + '%';
+    sm.className = sc.score >= 60 ? '' : sc.score >= 40 ? 'is-mid' : 'is-low';
+    set('vScore', `${sc.score}点（${sc.label}）`, sc.score >= 60 ? 'is-ok' : sc.score >= 40 ? '' : 'is-ng');
+    set('vShift', `${Math.round(sc.shift * 100)}%（強ずれ ${Math.round(sc.shiftH * 100)}%）`);
+    set('vBlur', `${Math.round(sc.blur * 100)}%`);
+    set('vNoise', `${Math.round(sc.noise * 100)}%`);
+  }
+
+  /* UI同期 */
+  syncUI() {
+    document.querySelectorAll('.mode-tab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)));
+    document.getElementById('qartSubBar').hidden = this.mode !== 'qart';
+    document.getElementById('btnToolDraw').setAttribute('aria-pressed', String(this.tool === 'draw'));
+    document.getElementById('btnToolDot').setAttribute('aria-pressed', String(this.tool === 'dot'));
+    document.getElementById('btnToolErase').setAttribute('aria-pressed', String(this.tool === 'erase'));
+    document.getElementById('btnKeepBase').setAttribute('aria-pressed', String(this.flags.keepBase));
+    document.getElementById('btnQuickPunch').setAttribute('aria-pressed', String(this.flags.autoPunch));
+    document.getElementById('btnAnimToggle').setAttribute('aria-pressed', String(this.animOpen));
+    document.getElementById('inkDot').style.background = this.ink;
+    document.getElementById('inkLabel').textContent = this.ink === '#000000' ? '黒' : '白';
+    document.querySelectorAll('#brushRow .btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.model === this.brush)));
+    document.getElementById('qrVersion').value = String(this.ver);
+    document.getElementById('qrEc').value = this.ec;
+    document.getElementById('qrMask').value = String(this.mask);
+    document.getElementById('fpsInput').value = String(this.fps);
+    document.getElementById('exportFps').value = String(this.fps);
+    const swMap = { swKeepBase: 'keepBase', swHideUnderPen: 'hideUnderPen', swPunch: 'autoPunch', swFill: 'autoFill', swDots: 'showDots', swByteMap: 'showByteMap', swLockFinder: 'lockFinder', swLockFormat: 'lockFormat', swGlass: 'glass', swQuiet: 'quiet' };
+    for (const [id, k] of Object.entries(swMap)) document.getElementById(id).setAttribute('aria-checked', String(!!this.flags[k]));
+    this.syncRanges();
+    this.syncExportModal();
+  }
+  syncExportModal() {
+    const fmt = document.getElementById('exportFormat').value;
+    const isAnim = fmt === 'gif' || fmt === 'apng';
+    const isMulti = isAnim || fmt === 'zip';
+    document.getElementById('exportFpsRow').hidden = !isAnim;
+    const note = document.getElementById('exportAnimNote');
+    note.hidden = !isMulti;
+    if (isMulti) {
+      note.textContent = this.frames.length < 2
+        ? '現在1コマだけです。「アニメ」パネルでコマを追加するか「ゆらぎ4コマ生成」を押すと動きが出ます。'
+        : `現在の全 ${this.frames.length} コマを書き出します。`;
+    }
+  }
+  syncRanges() {
+    document.querySelectorAll('input[type="range"]').forEach(el => {
+      const mn = parseFloat(el.min) || 0, mx = parseFloat(el.max) || 100, v = parseFloat(el.value) || 0;
+      el.style.setProperty('--fill', Math.max(0, Math.min(100, ((v - mn) / (mx - mn)) * 100)) + '%');
+    });
+  }
+
+  /* 入力イベント */
+  toEm(e) { const r = this.card.getBoundingClientRect(); return { x: ((e.clientX - r.left) / (r.width || 1)) * V_EM, y: ((e.clientY - r.top) / (r.height || 1)) * V_EM }; }
+  toCell(e) {
+    const qr = this.cur().qr; if (!qr) return null;
+    const r = this.card.getBoundingClientRect(), n = qr.n;
+    const c = Math.floor(((e.clientX - r.left) / (r.width || 1)) * n), row = Math.floor(((e.clientY - r.top) / (r.height || 1)) * n);
+    return (row >= 0 && row < n && c >= 0 && c < n) ? { r: row, c } : null;
+  }
+  paintDotLine(a, b, val) {
+    const f = this.cur(), qr = f.qr;
+    let r0 = a.r, c0 = a.c, r1 = b.r, c1 = b.c, dr = Math.abs(r1 - r0), dc = Math.abs(c1 - c0), sr = r0 < r1 ? 1 : -1, sc = c0 < c1 ? 1 : -1, err = dr - dc, changed = false;
+    while (true) {
+      if (!qr.lay.isF[r0][c0] && f.dots[r0][c0] !== val) { f.dots[r0][c0] = val; changed = true; }
+      if (r0 === r1 && c0 === c1) break;
+      const e2 = 2 * err; if (e2 > -dc) { err -= dc; r0 += sr; } if (e2 < dr) { err += dr; c0 += sc; }
+    }
+    return changed;
+  }
+  eraseAt(em, e) {
+    const f = this.cur(); let changed = false;
+    const cell = this.toCell(e);
+    if (cell && f.dots[cell.r]) {
+      const n = f.dots.length;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const r = cell.r + dr, c = cell.c + dc;
+        if (r >= 0 && r < n && c >= 0 && c < n && f.dots[r][c] !== -1) { f.dots[r][c] = -1; changed = true; }
+      }
+    }
+    const segDist = (p, a, b) => {
+      const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+      let t = l2 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+      return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+    };
+    for (let i = f.strokes.length - 1; i >= 0; i--) {
+      const raw = f.strokes[i].raw; let hit = false;
+      if (raw.length === 1) hit = Math.hypot(raw[0].x - em.x, raw[0].y - em.y) <= 40;
+      else for (let j = 0; j < raw.length - 1 && !hit; j++) hit = segDist(em, raw[j], raw[j + 1]) <= 40;
+      if (hit) { f.strokes.splice(i, 1); changed = true; }
+    }
+    if (changed) {
+      if (this.drag) this.drag.changed = true;
+      if (this.mode === 'qart') this.scheduleRebuild();
+      else { this.render(); if (this.animOpen) this.renderFrameStrip(); }
+    }
+    return changed;
+  }
+  bindEvents() {
+    this.card.addEventListener('pointerdown', e => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (this.drag) return;
+      // 再生中に触ったらそのコマで自動停止して、そのまま修正できる
+      if (this.playing) this.stopPlay();
+      try { this.card.setPointerCapture(e.pointerId); } catch (_) {}
+      const em = this.toEm(e), f = this.cur();
+      if (this.tool === 'erase') {
+        this.pushHist(); this.drag = { type: 'erase', id: e.pointerId, changed: false }; this.eraseAt(em, e); return;
+      }
+      if (this.tool === 'dot') {
+        const cell = this.toCell(e); if (!cell || !f.qr || f.qr.lay.isF[cell.r][cell.c]) return;
+        this.pushHist();
+        const want = this.ink === '#000000' ? 1 : 0;
+        const val = f.dots[cell.r][cell.c] === want ? -1 : want;
+        this.drag = { type: 'dot', id: e.pointerId, val, last: cell, changed: false };
+        if (this.paintDotLine(cell, cell, val)) {
+          this.drag.changed = true;
+          if (this.mode === 'qart') this.scheduleRebuild();
+          else { this.render(); if (this.animOpen) this.renderFrameStrip(); }
+        }
+        return;
+      }
+      this.pushHist();
+      this.drag = { type: 'draw', id: e.pointerId, pts: [{ x: em.x, y: em.y, t: performance.now(), p: e.pressure || undefined }] };
+      this.render();
+    });
+    this.card.addEventListener('pointermove', e => {
+      if (this.drag && e.pointerId !== this.drag.id) return;
+      if (this.tool === 'dot') {
+        this.hoverCell = this.toCell(e);
+        if (this.drag && this.drag.type === 'dot' && this.hoverCell) {
+          if (this.paintDotLine(this.drag.last, this.hoverCell, this.drag.val)) {
+            this.drag.changed = true;
+            if (this.mode === 'qart') this.scheduleRebuild();
+            else this.render();
+          }
+          this.drag.last = this.hoverCell;
+        } else this.renderOverlay();
+        return;
+      }
+      if (!this.drag) return;
+      const em = this.toEm(e);
+      if (this.drag.type === 'erase') { this.eraseAt(em, e); return; }
+      this.drag.pts.push({ x: em.x, y: em.y, t: performance.now(), p: e.pressure || undefined });
+      this.render();
+    });
+    const end = e => {
+      if (!this.drag || (e && e.pointerId !== undefined && e.pointerId !== this.drag.id)) return;
+      const d = this.drag; this.drag = null;
+      if (d.type === 'draw' && d.pts.length >= 1) {
+        this.cur().strokes.push({ id: 's' + Math.random().toString(36).slice(2, 8), color: this.ink, raw: d.pts, opts: { model: this.brush, baseWidth: this.width, smoothing: this.smooth, canvasPx: this.size } });
+        if (this.mode === 'qart') { this.rebuildCurrent(false); return; }
+      }
+      if ((d.type === 'erase' || d.type === 'dot') && !d.changed) this.cancelHist();
+      this.render();
+      if (this.animOpen) this.renderFrameStrip();
+    };
+    this.card.addEventListener('pointerup', end);
+    this.card.addEventListener('pointercancel', end);
+    this.card.addEventListener('pointerleave', () => { this.hoverCell = null; if (!this.drag) this.renderOverlay(); });
+    window.addEventListener('keydown', e => {
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === 'z' && e.shiftKey) { e.preventDefault(); this.redo(); }
+      else if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); this.undo(); }
+      else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); this.redo(); }
+      if (e.key === 'Escape') { this.closeSettings(); this.closeExport(); this.stopPlay(); }
+    });
+  }
+
+  openSettings() { document.getElementById('settingsModal').hidden = false; document.querySelector('#settingsModal .sheet-close').focus(); }
+  closeSettings() { document.getElementById('settingsModal').hidden = true; }
+  openExport() { this.syncExportModal(); document.getElementById('exportModal').hidden = false; document.querySelector('#exportModal .sheet-close').focus(); }
+  closeExport() { document.getElementById('exportModal').hidden = true; }
+
+  saveJson() {
+    downloadBlob(new Blob([JSON.stringify({
+      format: 'qr_art_v6',
+      text: this.text, mode: this.mode, ver: this.ver, ec: this.ec, mask: this.mask, wipe: this.wipe, fps: this.fps,
+      flags: this.flags, tool: this.tool, ink: this.ink, brush: this.brush,
+      width: this.width, smooth: this.smooth, punchSize: this.punchSize, baseAlpha: this.baseAlpha,
+      frames: this.frames.map(f => ({ strokes: f.strokes, dots: f.dots.map(r => Array.from(r)) })),
+    })], { type: 'application/json' }), 'qr-art.json');
+    notify('保存しました');
+  }
+  async loadJson(inp) {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      if (!d || typeof d !== 'object') throw new Error('形式が違います');
+      const clamp = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
+      const cleanStroke = st => {
+        if (!st || !Array.isArray(st.raw)) return null;
+        const raw = st.raw.filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))
+          .map(p => ({ x: p.x, y: p.y, t: Number.isFinite(p.t) ? p.t : 0 }));
+        if (!raw.length) return null;
+        const o = st.opts || {};
+        return {
+          id: typeof st.id === 'string' ? st.id : 's' + Math.random().toString(36).slice(2, 8),
+          color: st.color === '#FFFFFF' ? '#FFFFFF' : '#000000',
+          raw,
+          opts: {
+            model: ['Cobalt', 'Velvet', 'Rococo', 'Meteor'].includes(o.model) ? o.model : 'Cobalt',
+            baseWidth: clamp(o.baseWidth, 0.5, 50, 14),
+            smoothing: Math.round(clamp(o.smoothing, 1, 15, 3)),
+            canvasPx: clamp(o.canvasPx, 100, 4000, this.size),
+          },
+        };
+      };
+      const cleanDots = dots => {
+        if (!Array.isArray(dots)) return emptyDots(37);
+        const n = dots.length;
+        if (n < 21 || n > 41 || (n - 17) % 4 !== 0) return emptyDots(37);
+        return dots.map(row => {
+          const r = new Int8Array(n).fill(-1);
+          if (Array.isArray(row)) for (let c = 0; c < Math.min(n, row.length); c++) if ([-1, 0, 1].includes(row[c])) r[c] = row[c];
+          return r;
+        });
+      };
+      const cleanFrame = fr => ({
+        strokes: (Array.isArray(fr?.strokes) ? fr.strokes : []).map(cleanStroke).filter(Boolean),
+        dots: cleanDots(fr?.dots), qr: null, ok: null,
+      });
+      this.pushHist();
+      this.text = typeof d.text === 'string' ? d.text : 'https://example.com';
+      document.getElementById('qrTextInput').value = this.text;
+      this.mode = ['qart', 'free', 'guide'].includes(d.mode) ? d.mode : 'qart';
+      this.ver = Math.round(clamp(d.ver, 0, 6, 5));
+      this.ec = ['L', 'M', 'Q', 'H'].includes(d.ec) ? d.ec : 'L';
+      this.mask = Math.round(clamp(d.mask, 0, 7, 4));
+      this.wipe = Math.round(clamp(d.wipe, 0, 30, 0));
+      this.fps = Math.round(clamp(d.fps, 1, 24, 6));
+      if (d.flags && typeof d.flags === 'object') {
+        for (const k of Object.keys(this.flags)) if (typeof d.flags[k] === 'boolean') this.flags[k] = d.flags[k];
+      }
+      document.documentElement.dataset.glass = this.flags.glass ? 'on' : 'off';
+      if (['draw', 'dot', 'erase'].includes(d.tool)) this.tool = d.tool;
+      if (d.ink === '#FFFFFF' || d.ink === '#000000') this.ink = d.ink;
+      if (['Cobalt', 'Velvet', 'Rococo', 'Meteor'].includes(d.brush)) this.brush = d.brush;
+      this.width = clamp(d.width, 2, 40, this.width);
+      this.smooth = Math.round(clamp(d.smooth, 1, 15, this.smooth));
+      this.punchSize = clamp(d.punchSize, 0.16, 0.46, this.punchSize);
+      this.baseAlpha = clamp(d.baseAlpha, 0, 1, this.baseAlpha);
+      document.getElementById('widthSlider').value = String(this.width);
+      document.getElementById('widthVal').textContent = `${this.width} px`;
+      document.getElementById('smoothSlider').value = String(this.smooth);
+      document.getElementById('smoothVal').textContent = String(this.smooth);
+      document.getElementById('punchSlider').value = String(this.punchSize);
+      document.getElementById('punchVal').textContent = Math.round(this.punchSize * 100) + '%';
+      document.getElementById('baseAlphaSlider').value = String(this.baseAlpha);
+      document.getElementById('baseAlphaVal').textContent = Math.round(this.baseAlpha * 100) + '%';
+      this.frames = (Array.isArray(d.frames) && d.frames.length)
+        ? d.frames.slice(0, 200).map(cleanFrame)
+        : [cleanFrame({ strokes: d.strokes, dots: d.dots })];
+      this.frameIdx = 0;
+      this.modeCfg = {};
+      this.syncUI(); this.rebuildAll(true); notify('読み込みました');
+    } catch (e) { notify('読込エラー: ' + e.message); }
+    inp.value = '';
+  }
+
+  frameOk(fr) {
+    if (!fr.qr) this.computeFrameQR(fr);
+    if (!fr.qr) return false;
+    this.renderFrameTo(this._ev.getContext('2d', { willReadFrequently: true }), this.size, fr, { forExport: true, quiet: false });
+    const res = decodeQR(this.sample(this._ev, fr.qr.n, 'center'));
+    fr.ok = !!(res.ok && res.text === this.text);
+    return fr.ok;
+  }
+  async doExport() {
+    if (this.qrError) { notify('生成できていないため書き出せません: ' + this.qrError); return; }
+    const fmt = document.getElementById('exportFormat').value;
+    const targets0 = fmt === 'png' || fmt === 'svg' ? [this.cur()] : this.frames;
+    const ngCount = targets0.filter(fr => !this.frameOk(fr)).length;
+    if (ngCount && !confirm(`読取NGのコマが ${ngCount} 枚あります。このまま書き出しますか？`)) return;
+    const sz = parseInt(document.getElementById('exportSize').value, 10) || 768;
+    const quiet = this.flags.quiet;
+    const f = this.cur();
+
+    if (fmt === 'svg') {
+      if (!f.qr) this.computeFrameQR(f);
+      const qr = f.qr, n = qr.n, q = quiet ? 4 : 0, tot = n + q * 2, cell = V_EM / n;
+      const ev = this.renderFrameTo(this._ev.getContext('2d'), this.size, f, { forExport: true, quiet: false });
+      const parts = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tot * cell} ${tot * cell}" width="${sz}" height="${sz}">`, `<rect width="100%" height="100%" fill="#FFFFFF"/><g transform="translate(${q * cell},${q * cell})">`];
+      if (this.flags.keepBase) for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (this.flags.hideUnderPen && ev.penPainted && ev.penPainted[r][c]) continue;
+        if (qr.mat[r][c]) parts.push(`<rect x="${(c * cell).toFixed(2)}" y="${(r * cell).toFixed(2)}" width="${(cell + 0.15).toFixed(2)}" height="${(cell + 0.15).toFixed(2)}" fill="#000"/>`);
+      }
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const dv = f.dots && f.dots[r] ? f.dots[r][c] : -1;
+        if (dv !== -1) parts.push(`<rect x="${(c * cell).toFixed(2)}" y="${(r * cell).toFixed(2)}" width="${(cell + 0.15).toFixed(2)}" height="${(cell + 0.15).toFixed(2)}" fill="${dv === 1 ? '#000' : '#FFF'}"/>`);
+      }
+      for (const s of f.strokes) { const d = toSvgD(this.outlineFor(s)); if (d) parts.push(`<path d="${d}" fill="${s.color}"/>`); }
+      for (const k of ev.ko) parts.push(`<circle cx="${((k.c + 0.5) * cell).toFixed(2)}" cy="${((k.r + 0.5) * cell).toFixed(2)}" r="${(k.rad * cell).toFixed(2)}" fill="#FFF"/>`);
+      for (const k of ev.dt) parts.push(`<circle cx="${((k.c + 0.5) * cell).toFixed(2)}" cy="${((k.r + 0.5) * cell).toFixed(2)}" r="${(k.rad * cell).toFixed(2)}" fill="#000"/>`);
+      const dr = nm => { for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.lay.role[r][c] === nm) parts.push(`<rect x="${(c * cell).toFixed(2)}" y="${(r * cell).toFixed(2)}" width="${(cell + 0.15).toFixed(2)}" height="${(cell + 0.15).toFixed(2)}" fill="${qr.mat[r][c] ? '#000' : '#FFF'}"/>`); };
+      if (this.flags.lockFinder) dr('finder'); if (this.flags.lockFormat) { dr('format1'); dr('format2'); }
+      parts.push('</g></svg>');
+      downloadBlob(new Blob([parts.join('\n')], { type: 'image/svg+xml' }), 'qr-art.svg');
+      this.closeExport(); notify('SVGを書き出しました'); return;
+    }
+
+    const targets = fmt === 'png' ? [f] : this.frames;
+    const cvss = targets.map(fr => {
+      if (!fr.qr) this.computeFrameQR(fr);
+      const c = document.createElement('canvas'); c.width = c.height = sz;
+      this.renderFrameTo(c.getContext('2d'), sz, fr, { forExport: true, quiet });
+      return c;
+    });
+    if (fmt === 'png') downloadBlob(encodePng(cvss[0]), 'qr-art.png');
+    else if (fmt === 'gif') downloadBlob(encodeGif(cvss, 1000 / this.fps), 'qr-art.gif');
+    else if (fmt === 'apng') downloadBlob(encodeApng(cvss, 1000 / this.fps), 'qr-art-anim.png');
+    else if (fmt === 'zip') downloadBlob(await makeZip(cvss.map((c, i) => ({ name: `frame_${String(i + 1).padStart(3, '0')}.png`, data: encodePng(c) }))), 'qr-art-frames.zip');
+    this.closeExport(); notify('書き出しました');
+  }
+}
+
+const app = new QrArtApp();
+</script>
+</body>
+</html>
